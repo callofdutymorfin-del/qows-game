@@ -1,0 +1,642 @@
+QOWS / 2.0 / CODEX
+Implement the full web game specified below directly in the working repository. Take responsibility for gameplay, responsive UI, server state, data, content, tests and handoff. Read the whole contract before editing. Continue through implementation and verification. A plan or a collection of code snippets alone is incomplete.
+
+1. Inspect applicable repository instructions, Git status, current architecture, scripts, package manager, lockfile and baseline tests. Preserve unrelated work. If an earlier QOWS implementation exists, inspect its data, assets, IDs and save versions. Keep compatible work, migrate explicitly and retain a reader for live rulesets. Do not embed an earlier demo in an iframe. This prompt includes the full data needed for a clean implementation.
+2. Follow compatible repository conventions. In an empty workspace create strict TypeScript npm workspaces with apps/web for React and Vite, apps/server for Node and Fastify, packages/sim for deterministic gameplay, packages/contracts for shared schemas, packages/content for validated definitions, tests/e2e for Playwright and infra for service configuration. Choose a supported compatible runtime, pin dependencies with a lockfile and provide Windows-compatible scripts. Use Vitest or the repository equivalent for logic and integration tests.
+3. Record the baseline and ordered acceptance gates in DEVELOPMENT.md. Convert the numerical tables into versioned data with validation. Start with the reference shot and its controls as executable tests, then the simulation, responsive view, authentication, transactional match service, recovery and complete content. Make changes in reviewable steps. Investigate discrepancies instead of weakening a test to make it pass.
+4. Configure the Firebase Auth and Firestore emulators under an isolated demo project. Fail closed if a test would reach a production database. Use the real modular browser SDK and Admin SDK on the server. Supply restrictive access rules, indexes, a safe environment template, fixtures and startup scripts. If real service credentials are missing, finish the integration and local tests and describe the remaining provider setup precisely.
+5. Exercise two independent browser contexts, lost responses, reload in flight, simultaneous tabs and worker restart. Run install, typecheck, lint, unit, integration, e2e and production build scripts. Repair failures within scope and inspect the final diff. Record actual commands and results, blocked checks and how to run them. Avoid a remote push, deployment, destructive migration or production data changes without specific authorization.
+6. Self-designed default graphics + optional custom sprite sheet pack architecture: Design and craft ALL original default game graphics yourself inside apps/web using high-craft procedural/vector Canvas 2D drawing and/or editable SVG/procedural source generators with ZERO external pre-made image dependencies—create polished, distinct silhouettes for all 8 chassis (Kavir, Badpa, Dezh, Sahar, Rakhsh, Kand, Shab, Tir), 4-frame animated tracks (12 fps), rotating recoil barrels (24 fps, muzzle aligned at 32 world units), all 48 weapon projectiles, explosions, muzzle flashes, dust puffs, craters, parallax skies, luminous seams, field rings, and crisp HUD/UI icons. Keep all rendering behind a clean, typed VisualAssetProvider / SpritePackRegistry interface in apps/web (completely decoupled from packages/sim) so the owner can optionally add custom Sprite Sheet Packs later (either static drop-in under apps/web/public/assets/packs/<packId>/manifest.json + PNG/WebP OR runtime .zip / files import in Settings -> Graphics Pack stored in IndexedDB, previewable in Hangar, with a 'Download Sprite Sheet Template' helper, one-click 'Reset to Default Graphics', and automatic per-slot fallback to your default graphics). Validate manifest schemas with unit tests and prove custom sprites never affect hitboxes or deterministic physics.
+
+Treat every following chapter as part of this request. Implement the game and validate it against the examples and release gates.
+
+QOWS | WEB ARTILLERY | GAME DESIGN AND ENGINEERING SPECIFICATION
+Ruleset qows-2.0. Use stable English IDs, UTF-8 and typed schemas. All numbers below are original design targets for tuning. The document is self-contained. Use a new ruleset ID for any change that affects a live match or replay.
+
+
+01. WHAT MAKES A TURN INTERESTING
+A missed shot should teach the player something useful. A hit should change the next decision for both players.
+Build an original side-view artillery game for desktop and mobile browsers. Two small tracked vehicles face each other across a continuous destructible landscape. A player reads the wind, moves along the ground, chooses a shell, adjusts elevation and power, and commits a single volley. The ground that remains is the position both sides must play next.
+A short round can excavate a safe firing pocket, trap a heavy chassis on a slope or remove a ridge that protected a teammate. Surface shaping is as deliberate a choice as direct damage. Show the player enough evidence to make a better second shot. Avoid hidden accuracy rolls, invisible critical hits and automatic aim in public games.
+Create original silhouettes, maps, motion, sound, names and interface art for QOWS. Keep the scene quiet enough to read the whole trajectory. Avoid copying another title's presentation, catalogs, maps, proprietary data or assets.
+
+The first sixty seconds
+* The first local lesson opens on Moon Hill. Kavir is on the left, Dezh on the right. A leftward wind arrow, four short guide dots and the selected Core shell are visible. The default shot is already viable. One hint tells the player to drag on the sky and press Fire.
+* On impact, briefly separate armor loss from hull loss. Let the target settle into the new crater. Keep the previous aim values visible when control returns. A short note explains why the next shot starts from a different height.
+* Lesson two teaches a bank shot. Use a low ridge and accept a hit after one terrain reflection. Lesson three asks the player to raise a mound and cut through it. Validate actual height differences. Supply a replayable successful input sequence for each lesson in tests. Include restart, skip and resume.
+
+Scope and language
+Ship eight chassis with sixteen abilities, forty-eight weapons across eight families, six maps, local hot-seat, three bot difficulties, quick online duels, private duels, two-versus-two, four-way free-for-all, accounts, progression, history and replay. Aim for a three-to-seven-minute public duel. Measure match length before tuning.
+The default player interface is Persian with right-to-left layout. Supply an English locale and keep every string in a localization catalog. Translate visible labels, hints, errors and narration naturally. Keep world axes, IDs, numerical fields and equations independent of reading direction. English labels in this contract specify meaning. Do not hardcode the English interface as the only locale.
+Monetization, free-text chat, a 3D camera and power sold for money are outside this release. Make the complete match loop usable by pointer, keyboard or touch. No installation is required.
+
+
+02. PLAYER JOURNEY AND SCREENS
+Surface | Primary job | Failure and return behavior
+Boot | Wait for identity, fetch the private profile, resolve current membership. | Show a short restoring state. Avoid a flash of the login form. Offer Retry and local practice if the service is down.
+Account | Sign up, sign in, verify email, reset password and choose trusted-device behavior. | Preserve a safe internal return route. Handle expired links, mismatched passwords and interrupted verification.
+Home | Show display name, level and the primary action Resume Match or Quick Duel. Offer Play with Friends (create or join a private room by invite code), Practice, Hangar, History and Settings. | Never offer a second live match to someone already seated. A recent unread result opens exactly once automatically.
+Queue | Show elapsed wait, chosen chassis, public rules and Cancel. | Reload restores the ticket. A committed match takes precedence over a late cancel.
+Private room | Show invitation code, copy, teams, seats, map, chassis, readiness and host. | Reset readiness on rule changes. Transfer host to the oldest remaining member. Close an empty room.
+Hangar | Compare chassis by health, armor, mobility, slope limit and abilities. Offer a test drive. | Selections apply to the next match. Keep live rosters frozen.
+Battle | Display the field, HUD, aim controls and contextual ammo picker. | Retain the last confirmed field when disconnected. Disable online input during recovery.
+Result | Show outcome, reason, effective damage, accuracy, XP ledger and level. Offer rematch and home. | Wait for the receipt before showing earned XP. Restore the same result after reload.
+History | Page through 20 matches at a time, showing dates, modes, outcomes and private replay access. | If detailed replay data has expired, keep the summary and explain why playback is unavailable.
+Settings | Language, numerals, audio, motion, contrast, Graphics Pack (default vector art or custom sprite sheet import/reset), account sign-out and deletion. | Explain the distinct consequences of leaving a view, surrendering and deleting an account.
+
+Routing and browser navigation
+/   /auth   /verify   /reset   /home   /practice   /hangar
+/queue   /room/:roomId   /match/:matchId   /result/:matchId
+/history   /replay/:matchId   /settings
+Support direct navigation and full reload on every route. Serve the app shell for valid browser paths, leaving API errors as JSON. A URL is never proof of membership. An authenticated invitation deep link (e.g. /room/:roomId?code=XXXXXX or /join/:code redirecting to /room/:roomId) must survive sign-in and verification. Confirm joining before consuming a seat. Back navigation leaves the view without surrendering. Warn that online clocks continue.
+
+
+03. MATCH FORMATS AND TURN ORDER
+Mode | Seat order and starting x | Victory and inventory
+Practice | Seats 0 and 1 at 170 and 1030. Bot or two people sharing one device. | No clock or online rewards. Offer classic or advanced rules, both arsenals and a resettable seed.
+Quick duel | Two seats at 170 and 1030. Server chooses first player fairly. | Classic, standard inventory. Last survivor or highest remaining HP, then armor.
+Private duel | Same positions. Swap sides on a consensual rematch. | Host selects rules, arsenal and map before all players ready.
+Team battle | Nominal x positions 100, 220, 1100, 980. Base order 0, 2, 1, 3. | Seats 0 and 1 face 2 and 3. Last team alive or highest combined living HP, then combined armor.
+Free-for-all | Nominal x positions 100, 420, 780, 1100. Base order 0, 1, 2, 3. | Last survivor or highest HP, then armor. A shared top rank draws. Others lose.
+Use the map-specific inner pair from the Maps chapter to correct steep multiplayer spawns before the match starts. All online formats allow 30 seconds per turn and 14 rounds. Rotate the base order once to the chosen starter. Preserve that order and skip eliminated seats. A round is one complete pass through the list. Wind changes once at the start of each round. No eligible survivor means a draw. At the round limit ignore shields, charge, fuel and untriggered effects. Tied leaders draw. Do not award a win by hidden seat order.
+
+Room options
+Classic keeps chassis stats and disables actives, passives and charge. Charge-dependent effects and skill locks are dormant. Advanced enables the entire kit. Standard inventory contains core, trio, hop, drill, bloom, ridge. Full inventory grants every player the complete ammunition table. Core is unlimited in both. Quick duel locks classic and standard.
+
+Optional advanced rule — Luminous Seam
+In advanced practice and private rooms only, let the host enable two buried light seams. Mark columns 360 and 840 with a tiny pale notch 34 units beneath the original surface (threshold ySeam = H_initial[x] + 34). A cut leaving H[x] >= ySeam consumes the seam permanently and lights the exposed vein for 350 ms. Grant the shooter one bonus charge at turn end even if both seams opened. Building over a spent seam cannot refill it. Persist coordinates, consumed flags and triggering shot IDs. This gives an engineer a reason to spend a shot on empty terrain.
+
+Turn lifecycle
+LOBBY -> AIM -> RESOLVING -> PLAYBACK -> AIM or FINISHED
+turnKey = matchId + "/" + round + "/" + cursor   (cursor is the 0-based index into the rotated order array; activeSeat = order[cursor])
+1. At the start of a personal turn expire due shields and immunity, reset base fuel, then process scheduled field effects in creation order. If the actor dies, evaluate victory or advance without opening controls. Each start effect must have a unique application key.
+2. In AIM, allow movement in chunks, at most one active skill and one shot or voluntary pass. Movement may occur before or after the skill. A skill cost is final even on a pass. A living player can confirm surrender during AIM, including outside their own turn. If a non-actor resigns, preserve the active player's deadline and cursor unless the match ends.
+3. Resolve an accepted fire command as one deterministic calculation. Finish every child impact and immediate consequence before deciding victory. Apply end-of-turn triggers, update eliminations and decide the next cursor. RESOLVING is transient. Never leave a permanent resolving lock after a process crash.
+4. Persist the result before presenting the shot. During PLAYBACK accept no combat input. Set the next turn's clock from the end of the playback window. A terminal command records the outcome and reward receipts immediately. The last animation may finish on the way to the result page.
+5. Expiry counts as an involuntary pass. Two consecutive expiries for one seat eliminate it. Only firing or a voluntary pass resets its missed-turn counter. A disconnected player can return while alive. A teammate can continue alone after a partner is eliminated. Never pause the public clock for a browser dialog, device rotation, refresh, movement or skill use.
+
+
+04. VISUAL DIRECTION AND INPUT
+Keep the entire horizontal battlefield visible. The player's eyes should be able to move from the muzzle to the target without crossing a panel.
+Use a deep navy page and a single thin luminous contour separating solid soil from empty sky. Place a small moon, sparse stars and two muted distant layers behind the active surface. The distant layers must never look solid. Use a bright projectile with a dark rim where the sky is light. Avoid full-screen military wallpaper, permanent sidebars, floating shop buttons and decorative cards over the field.
+page #060D19   panel #101C30   text #F4F8FF   muted #A9BAD2
+primary #77EAD6   aim #FFCA64   danger #FF826D   focus #FAE8AD
+
+Battle layout
+Put compact names, team symbols, continuous HP and segmented armor at opposite ends of the top strip. Center turn owner, round, clock and signed wind arrow. Give each four-player team two compact rows. Mark eliminated players with a crossed track. Use one triangle above the active chassis. Align HUD positions to actual seats. Keep left and right spatial controls physical in both locales.
+Use a 1200 by 600 logical canvas with a fixed 2:1 aspect ratio. Fit it into the remaining width and height, capped at 1200 CSS pixels wide. Scale the backing store with device pixel ratio capped at two. A ResizeObserver updates only the display transform. Subtract letterboxing before converting pointer coordinates. Never reconstruct the match on resize.
+* Desktop uses one quiet bottom strip for movement, facing, ammunition, elevation, power and Fire. Keep live numeric values fixed in width. Advanced mode adds one skill button and three charge marks.
+* Below 630 CSS pixels stack movement, facing and ammunition, then the two sliders, then a full-width Fire button. Respect safe areas. On short landscape screens compress nonessential labels and shrink the field proportionally. Avoid clipping either edge or forcing landscape.
+* A player can drag anywhere in the sky. On small screens use a fixed CSS-size directional cue beside the active tank. An optional temporary muzzle magnifier may occupy empty space while dragging. Remove it at release.
+Input | Behavior
+Drag on field | Set direction, elevation and power from the turret pivot. Release commits the draft only. Firing always requires a separate action.
+A and D | Move physically left and right. Holding sends successive legal chunks while fuel remains. Stop on release or loss of focus.
+Up and Down | Change elevation by one degree. Allow controlled repeat.
+Left and Right | Decrease and increase power by one unit. F flips direction without changing angle.
+W and E | Open arsenal and active skill respectively. Ignore E in classic mode.
+Space | Fire once when valid. Ignore key repeat, synthetic duplicate clicks and disabled states.
+Escape | Dismiss the current dialog, keep the previous selection and restore focus.
+dx = pointerWorldX - centerX      dy = pointerWorldY - centerY
+angle = clamp(round(atan2(-dy, abs(dx)) * 180 / PI), 5, 85)
+power = clamp(round(hypot(dx, dy) / 3.4), 10, 100)
+direction = dx == 0 ? previousDirection : sign(dx)
+Ignore distances below eight world units. Capture one primary pointer. Handle lost capture and touch cancellation without firing. Disable touch scrolling only while interacting with the relevant control. Draw four trajectory dots at tick indices 2, 5, 8 and 11, stopping before contact. For a fan use its nominal centerline. A previous-shot indicator may show recorded values and the previous point of impact. Never reveal an opponent's uncommitted aim.
+
+Arsenal and accessibility
+In standard mode list the six available items directly. In full mode use a family picker with six rows per family. Each row shows silhouette, name, quantity, damage per event, total cap and a short effect line. Grey out depleted entries with an explanation. Confirming selects a weapon and closes the dialog. When the last shell is used select Core for the next turn and keep angle, facing and power.
+Use genuine HTML controls with visible focus and descriptive names. Suspend battlefield shortcuts in text fields and open dialogs. Announce turn changes, wind, summary damage and results using a live region. Avoid reading each second of the countdown. Provide 44 CSS pixel touch targets, non-color team markers, high contrast, mute and reduced motion. Provide a text alternative for tank positions, obstacle heights, ammunition and aim values.
+
+
+05. MOTION, WIND AND FLIGHT
+Coordinate system
+Origin is top left. Positive x points right and positive y points down. Units are game coordinates. Time is in seconds unless a field explicitly uses milliseconds or ticks. A tank's stored position is its integer x column. Its hit circle has radius 16 around (x, H[x] - 17). The visible chassis is about 52 units wide. The turret pivot is the hit center. The muzzle extends 32 units. The hull follows the terrain tangent while the barrel obeys world elevation.
+x in [26,1174]     horizontal separation >= 54
+slopeDeg(x) = atan((H[x+8] - H[x-8]) / 16) * 180 / PI
+A movement command requests an integer displacement from -10 through +10 excluding zero. Walk one column per fuel unit. Check bounds, live tank spacing, fuel and absolute destination slope before entering a column. On partial success commit only distance actually traveled. Reject zero progress with a reason. If newly damaged ground leaves a tank above its slope limit, allow escape to a strictly gentler slope. Never cross another live chassis.
+
+Reproducible wind
+Select a 32-bit game seed on the server. Reserve an independent deterministic stream for wind. Starting-seat selection, bot error, particles and audio must never consume that stream. Draw once at the start of round one and once per subsequent round. W is the map's wind limit. Positive values accelerate rightward. Store the current value, state and round. This generator is only for game simulation.
+s = (Math.imul(1664525, s) + 1013904223) >>> 0
+wind = Math.floor((s / 4294967296) * (2 * W + 1)) - W
+
+Integration
+Require integer elevation 5 through 85, integer power 10 through 100 and direction exactly -1 or +1. Reject malformed input. Default speed multiplier is one. Clamp a derived fan elevation to 1 through 89 after applying its signed offset. Gravity is map-specific. Wind is horizontal acceleration.
+a = angleDeg * PI / 180
+u = (direction * cos(a), -sin(a))
+speed = (120 + 5 * power) * speedMultiplier
+position = center + 32 * u       velocity = speed * u
+acceleration = (effectiveWind, 330 * gravityScale)
+dt = 1 / 60
+velocity = velocity + acceleration * dt
+nextPosition = position + velocity * dt
+Use a fixed 60 Hz simulation with 64-bit floating point math. Tick indices start at zero. The first movement is tick 0. Do not round position or velocity between steps. Rendering runs on its own clock. Share the math implementation and operation order across environments. Recorded server events are authoritative for historical playback.
+
+Continuous path sampling
+1. If the muzzle starts in the ground, register immediate ground contact. Otherwise divide the segment from old to new position into max(1, ceil(length / 2)) equal parts. Check each subsegment endpoint in order, excluding the start.
+2. Test horizontal exit outside 0 through 1200, then living tank circles in ascending seat order, then y >= H[round(x)]. Ignore the owner only during global shot ticks 0 through 3. Shots above the viewport continue to simulate. Show a small offscreen x marker until they return.
+3. Record the first contact, preserving its direct target before using Math.round on both coordinates. Damage and surface edits use those integer coordinates. A shot that leaves horizontally consumes ammunition and makes no artificial edge explosion.
+4. Bound each root volley to 600 motion ticks, 32 spawned projectiles and 64 blast events. Remove remaining flight after tick 599. Only already scheduled delayed blasts can execute through tick 629. Keep particles outside this budget. Validate that authored content never exhausts the queue.
+5. For simultaneous motion sample the same start-of-tick terrain and live positions. Order events by (tick, projectileId, eventIndex). Resolve damage using those positions, apply terrain edits in stable order, then forced movement. Resettle survivors for the next tick. Eliminating a shooter never cancels already committed projectiles.
+
+
+06. SURFACE CHANGES AND DAMAGE
+Terrain representation
+Maintain exactly 1201 integer samples for columns 0 through 1200. Each map has 13 anchors spaced 100 units apart. Use cosine interpolation. Solid ground begins at H[x] and extends down. Burrowing changes the blast origin inside soil. This surface model has no suspended ceilings or hollow tunnels.
+i = min(11, floor(x / 100))     t = (x - 100*i) / 100
+H[x] = round(P[i] + (P[i+1]-P[i]) * (1-cos(PI*t)) / 2)
+Evaluate damage before deforming terrain. Touch only columns within the shape radius and map bounds. Read the pre-operation surface for each operation. Increasing y excavates downward. Damage radius and terrain radius start equal. Effects that change excavation geometry must leave the damage radius alone.
+q = (x - impactX) / terrainRadius       abs(q) <= 1
+k = sqrt(max(0, 1 - q*q))
+cut   = max(H[x], impactY + depth*k)
+raise = H[x] - height*k
+blend = H[x] + 0.8*k*(oldH[impactX] - H[x])
+Hnext[x] = clamp(round(chosenValue), 145, 554)
+A zero depth disables excavation entirely. Ridge and Steps use raise. Bridge uses blend. Apply the three mounds of Steps in near-to-far order. An airburst can deal damage without reaching soil. Recompute all tank centers after edits. Falling into a crater is visual settling with no hidden fall damage. Save the new sample values. Never regenerate the initial terrain on resume.
+
+Falloff and per-target limits
+For each living target use distance from its circle boundary. A recorded direct hit has zero effective distance. At or beyond the blast radius skip damage and impact-dependent bonuses. Keep the budget keyed by root shot ID and target seat across every child, bounce, delayed blast and field tick.
+d = max(0, hypot(impactX-tankX, impactY-tankY) - 16)
+falloff = max(0, 1 - d / damageRadius)
+raw = round(baseDamage * falloff * damageMultiplier) + eligibleBonus
+budget = max(0, weaponCap - spentByShotAndTarget)
+hit = min(budget, max(0, raw - flatReduction))
+spentByShotAndTarget += hit
+A shielded hit also consumes budget. Healing cannot release spent budget. Apply defensive flat reduction before the cap. Allies and the shooter take full friendly damage except for explicit support effects. Track useful damage as actual enemy HP plus armor lost. Overkill, shields, self harm and friendly hits yield no damage credit.
+
+Defense sequence
+absorbed = min(shield, hit)         left = hit - absorbed
+bypass = floor(left * penetration)
+armorLoss = min(armor, left - bypass)
+hpLoss = min(hp, left - armorLoss)
+Subtract absorbed points from the shield, then armorLoss from armor, then hpLoss from HP. Needle penetrates 0.5, Ion penetrates 1, others zero. When receiving an additional temporary shield, retain the larger value until the recipient's next turn starts. Healing and repairs cannot exceed starting maxima. Zero HP eliminates immediately. No repair, lifesteal or passive revives a dead chassis.
+Numerical case | Required outcome
+Direct Core against 26 armor and 138 HP | 32 incoming, 26 armor lost, 6 HP lost. End at 132 HP with no armor.
+Core at effective distance 31, no defense | Half the radius of 62 means 16 HP lost. At distance 62 the loss is zero.
+Needle at 40 damage, 5 shield, 25 armor | 35 remains after shield. Bypass 17, spend 18 armor, leave 7 armor and lose 17 HP.
+Three 16-point hits from Trident | Spend 16, 16 and 8 against one target. A different target has an independent budget of 40.
+Core on flat ground at y = 400 | Center becomes 432. Both radius endpoints remain 400. Repeating the same world-space blast cannot add another 32 to that crater.
+
+
+07. REFERENCE DUEL AND REGRESSION CASES
+Run these checks with the shared simulation before styling the field. A renderer can look convincing while resolving the wrong turn.
+Start classic practice on kiln with seed 4717. Seat 0 is Kavir at x 170 and seat 1 is Dezh at x 1030. Starting surface under both tanks is 365. Both centers are at y 348. Set the shooter to face right with Core and 39 degrees elevation. The first five winds must be -16, -14, +3, -8, -15. Reset the original surface between rows. The zero and positive wind cases explicitly override the generator.
+Power | Wind | Contact | Tick index | Impact x, y | Damage | H[1030] after
+78 | -16 | Soil | 123 | 976, 371 | 10 | 387
+80 | -16 | Soil | 124 | 997, 363 | 22 | 390
+81 | -16 | Soil | 125 | 1012, 364 | 28 | 395
+82 | -16 | Direct | 124 | 1015, 353 | 32 | 384
+83 | -16 | Direct | 123 | 1017, 340 | 32 | 371
+82 | 0 | Direct | 121 | 1027, 333 | 32 | 365
+82 | +16 | Soil | 127 | 1110, 373 | 0 | 365
+The default power-82 shot takes 125 integration steps. The final zero-based index is 124. Surface column 1015 moves from 363 to 385. Dezh settles at center y 367 with 132 HP and zero armor. Round one wind remains -16 on the return turn.
+For a second-turn test, keep that damaged surface. From x 1030 fire Core left at 39 degrees and power 79. The shot contacts Kavir at (184, 355) on tick index 118, deals 32 and leaves Kavir at 102 HP and zero armor. Only then advance to round two with wind -14. Test serializing and reloading between shots. The resulting state must be identical.
+
+
+08. CHASSIS AND ABILITIES
+Use chassis IDs for persistence and translated labels for display. The order of the numerical columns is maximum health, starting and maximum armor, movement per turn and maximum climb angle in degrees. All chassis are available immediately. Tint is the hangar color. In combat add a team rim and seat symbol that remain distinguishable when two players choose the same chassis.
+Chassis and ID | Role | HP | Armor | Fuel | Slope | Tint
+Kavir [kavir] | Balanced | 120 | 14 | 80 | 34 | #ffaf39
+Badpa [badpa] | Scout | 102 | 8 | 126 | 44 | #34e6d1
+Dezh [dezh] | Defender | 138 | 26 | 48 | 26 | #ff7056
+Sahar [sahar] | Support | 112 | 12 | 88 | 33 | #a5eb75
+Rakhsh [rakhsh] | Assault | 108 | 10 | 94 | 38 | #ff678e
+Kand [kand] | Engineer | 124 | 18 | 70 | 42 | #dfa57a
+Shab [shab] | Control | 110 | 16 | 86 | 36 | #bc95ff
+Tir [tir] | Marksman | 104 | 10 | 74 | 32 | #6cbcff
+
+Advanced rules
+Start each seat with one charge. At personal turn end gain one charge, plus eligible bonus charge, capped at three. Every active costs two, is usable at most once per personal turn and must precede the shot. No separate cooldown exists. Reject missing or illegal targets without spending charge. On a pass or timeout, expire unused shot modifiers. Persist triggered passives, remaining durations and one-time flags. Use <chassisId>_act and <chassisId>_pass for ability IDs.
+Chassis | Active and target | Passive and timing
+Kavir | Ballast. Set effective wind to zero for the entire next volley this turn, including children. | Flexible Frame. Repair 3 armor at turn end if total voluntary movement was at most 20.
+Badpa | Vault. Step 1 to 70 columns in the selected direction; ignore slope and fuel during flight, never cross another living tank, and land at the last column in [26, 1174] maintaining >= 54 horizontal separation from all living tanks (landing slope does not block landing; subsequent escapes follow normal crater-escape rules). | Run-Up. Grant 6 temporary shield immediately upon reaching 50 fuel-paid columns in one turn. Once per turn.
+Dezh | Bastion. Grant self 22 temporary shield. | Brace. If stationary at turn end, reduce the next positive impact by 4 before the next personal turn. Consume even if the impact is fully absorbed.
+Sahar | Recovery. Heal self or one living teammate within Euclidean center distance 220 for 16 HP. Reject full-health targets. | First Aid. The first time HP crosses from at least half to below half while still alive, heal 7 immediately. Once per match.
+Rakhsh | Overload. Multiply direct-contact event damage by 1.20 for this volley, including direct child contacts. Keep the root cap. | Hunter. Add 3 to an enemy hit directly by the primary projectile before applying the cap. Never repeat on its children.
+Kand | Earthmover. For cut operations (Z > 0) only, multiply terrain cut radius and depth by 1.5 and round each once (Math.round(R * 1.5), Math.round(Z * 1.5)). Leave positive construction (Z = 0) and damageRadius unchanged. | Gearing. On first paid entry into a slope over 25 degrees this turn, restore 12 fuel. Once per turn, even if the slope is crossed twice.
+Shab | Quiet Wave. Clear own removable debuffs and suppress new negative field and movement statuses until next turn. Direct blast damage still applies. | Insulator. Subtract 2 from each damage or corrosion field tick, floored at zero.
+Tir | Spotter. Privately preview the primary path until first contact, split or exit for the rest of this turn. Update the path when aim changes. | Rangefinder. Add 5 to the first explosion if its horizontal distance from the original shooting center exceeds 540. Respect the cap.
+Movement for stationary checks includes self-triggered jumping. Paid distance alone triggers Run-Up and Gearing. Define the first listed child as primary for a multi-launch weapon. After an apex split no child inherits primary-only bonuses. For single-blast weapons where D == Cap (such as Core), do not break the per-target weaponCap formula: Rakhsh Overload/Hunter still applies before cap (helping on multi-hit weapons or against Dezh Brace flatReduction), and UI shows an informational note that excess direct damage is capped. Do not consume charge on an illegal Vault with no landing or an already active identical effect. A warning for a weak combination is informational.
+
+Distinct silhouettes
+Kavir has a level deck and a round cupola. Badpa has a short two-wheel profile and a trailing fin. Dezh carries broad double tracks and a square turret. Sahar has an arched housing with a leaf emblem. Rakhsh leans forward under a split muzzle. Kand carries an angled earth blade. Shab uses a low dome and a small coil. Tir has a slim turret with a rangefinder. Keep muzzle length and collision circles identical. Cosmetics may never change range or hit detection.
+
+
+09. AMMUNITION CATALOG
+Each row defines one independently testable weapon. Each item shows its name followed by its stable ID. D is damage per blast, R is the damage radius in world units, Z is excavation depth, Cap is the cumulative per-target maximum for one root shot, and Qty is starting ammunition per player. Inf denotes unlimited ammunition. Store unlimited as -1. Every accepted trigger consumes only one root round, even on a miss or self-hit. The Core sentinel stays -1. A rejected or duplicate command consumes nothing.
+Read nominal impact as one blast at first tank or soil contact. Unless a row overrides it, terrain radius equals R, initial speed is unchanged, gravity follows the map and all secondary hits obey normal falloff. A projectile that terminates without a blast makes no terrain edit. Show a compact tooltip explaining the family behavior, cap and remaining count.
+
+01   Impact
+Pick a predictable shell to learn range, pressure armor or disrupt a planned move.
+Shell and ID | D | R | Z | Cap | Qty | Behavior
+Core [core] | 32 | 62 | 32 | 32 | Inf | One blast on first contact. Unlimited.
+Anvil [slug] | 46 | 42 | 21 | 46 | 2 | Launch at 0.80 times normal speed for a tightly concentrated blast.
+Spark [spark] | 23 | 84 | 26 | 23 | 3 | One wide, shallow impact. Favor near misses over precision.
+Needle [needle] | 40 | 28 | 8 | 40 | 2 | Speed times 1.25. Half of post-shield damage bypasses armor.
+Double Beat [pulse] | 20 | 50 | 24 | 35 | 2 | Repeat at the same world point 30 ticks after first impact. Recheck normal radial distance (no direct-hit override on the delayed blast).
+Anchor [anchor] | 30 | 55 | 30 | 30 | 2 | Actual HP or armor loss reduces the next personal turn's fuel by 20.
+
+02   Salvos
+Use spread for uncertainty, different speeds for depth and timed rounds to exploit freshly cut ground.
+Shell and ID | D | R | Z | Cap | Qty | Behavior
+Trident [trio] | 16 | 40 | 19 | 40 | 3 | Launch three shells at elevation offsets -4, 0 and +4 degrees.
+Hand Fan [fan5] | 11 | 33 | 14 | 42 | 2 | Launch five at -10, -5, 0, +5 and +10 degrees.
+Twins [twins] | 21 | 46 | 20 | 38 | 3 | Two simultaneous shells at 0.95 and 1.05 times speed.
+Stitch [rain] | 9 | 29 | 12 | 39 | 2 | Launch at ticks 0, 6, 12, 18 and 24. Elevation offsets 0, +2, -2, +4 and -4 degrees.
+Wings [wing] | 17 | 49 | 20 | 34 | 2 | Two simultaneous shells at -8 and +8 degrees.
+Pitchfork [fork] | 14 | 37 | 16 | 37 | 2 | One elevation with speeds times 0.85, 1.00 and 1.15.
+
+03   Ricochets
+Bank off a slope to attack a protected target. A direct tank contact detonates immediately.
+Shell and ID | D | R | Z | Cap | Qty | Behavior
+Hop [hop] | 39 | 61 | 24 | 39 | 3 | Reflect on the first ground contact. Burst on the next.
+Skimmer [skip2] | 44 | 56 | 30 | 44 | 2 | Reflect twice. Detonate on the third ground contact.
+Elastic [rubber] | 48 | 53 | 26 | 48 | 1 | Three bounces at 0.82 retention. Burst on the fourth contact.
+Cloven [scatter] | 19 | 45 | 16 | 34 | 2 | Bounce once; if |vNext| < 25 detonate at rest, otherwise replace parent with two ordinary shells starting 3 units along normal with vNext rotated -9 and +9 degrees in 2D screen space (same speed).
+Fuse [fuse] | 38 | 68 | 30 | 38 | 2 | Bounce through 180 movement steps. Burst at the end of tick index 179 unless a tank was hit first.
+Footprint [echo] | 16 | 42 | 17 | 41 | 2 | One blast on each of two rebounds, then one final blast on the third contact.
+
+04   Excavation
+Shift the explosion inside a hill. A direct tank contact uses one surface blast instead.
+Shell and ID | D | R | Z | Cap | Qty | Behavior
+Drill [drill] | 41 | 58 | 45 | 41 | 3 | Travel 26 units into the ground along the incoming direction.
+Deep Core [deep] | 53 | 83 | 66 | 53 | 1 | Travel 52 units along entry and burst inside the hill.
+Vein [mine] | 18 | 40 | 25 | 40 | 2 | Blast at offsets 0, 18 and 36 along the entry vector.
+Upwell [rise] | 36 | 65 | 35 | 36 | 2 | Shift 60 columns in the firing direction and detonate on the surface there.
+Auger [auger] | 27 | 78 | 65 | 27 | 2 | Move vertically down 20 units before the blast.
+Split Fault [splitrock] | 23 | 49 | 30 | 39 | 2 | Two blasts at horizontal offsets -28 and +28, both 15 units below the original contact y.
+
+05   Apex splits
+Use the top of the arc as a release point. Spread values are horizontal speed offsets in units per second.
+Shell and ID | D | R | Z | Cap | Qty | Behavior
+Bloom [bloom] | 13 | 42 | 16 | 43 | 3 | Split into four children with spread 90.
+Starfall [star] | 10 | 34 | 15 | 42 | 2 | Split into six children with spread 140.
+Plumb [drop] | 46 | 49 | 25 | 46 | 2 | Drop one child with zero horizontal speed and no wind.
+Comet [comet] | 19 | 46 | 20 | 42 | 2 | Split into three with spread 45 and downward velocity 120.
+Veil [veil] | 9 | 37 | 13 | 40 | 2 | Split into seven children with spread 220.
+Halo [halo] | 16 | 49 | 17 | 38 | 2 | Split into three with spread 110. Children ignore wind.
+
+06   Field control
+Force a reposition or threaten future turns. D applies to the initial blast. Later effects share its cap.
+Shell and ID | D | R | Z | Cap | Qty | Behavior
+Ember [ember] | 22 | 58 | 18 | 34 | 2 | Two personal start checks, each dealing 6 burn damage inside the field.
+Frost [frost] | 24 | 64 | 12 | 24 | 2 | One check. Halve movement allowance if still in range.
+Static [static] | 20 | 70 | 10 | 20 | 2 | One check. Disable skill use for that turn in advanced mode.
+Patina [acid] | 21 | 58 | 20 | 31 | 2 | Two checks. Corrode up to 5 armor each, without HP spill.
+Well [well] | 24 | 86 | 13 | 24 | 2 | Immediately pull every affected living tank up to 24 columns toward impact.
+Gust [gust] | 22 | 76 | 17 | 22 | 2 | Immediately push every affected living tank up to 38 columns away.
+
+07   Earthworks
+Choose which portion of the next battlefield to raise, level or remove. Zero depth disables the standard cut.
+Shell and ID | D | R | Z | Cap | Qty | Behavior
+Ridge [ridge] | 12 | 65 | 0 | 12 | 3 | One blast. Raise a mound of height 42 within R.
+Basin [pit] | 19 | 92 | 72 | 19 | 2 | Make one broad depression. No secondary effect.
+Bridge [bridge] | 10 | 90 | 0 | 10 | 2 | Blend terrain toward the center sample with peak weight 0.8.
+Steps [steps] | 16 | 52 | 0 | 16 | 2 | One blast (D=16, R=52). Raise three mounds at direction * [0, 40, 80] (skipping centers outside [0, 1200]) with heights 18, 32, 46 and terrainRadius 32 each, applied near-to-far.
+Fault [fault] | 31 | 43 | 88 | 31 | 2 | One narrow, exceptionally deep excavation.
+Twin Pit [twinpit] | 18 | 48 | 35 | 32 | 2 | Two blasts on the original surface at x offsets -45 and +45. No center blast.
+
+08   Utility
+Manage armor, healing, team protection, wind and advanced charge with situational rounds.
+Shell and ID | D | R | Z | Cap | Qty | Behavior
+Ion [ion] | 34 | 48 | 13 | 34 | 3 | All damage after the shield bypasses armor.
+Siphon [leech] | 27 | 52 | 18 | 27 | 2 | Restore half of actual enemy HP lost, rounded down, up to 12.
+Cleanse [clean] | 22 | 66 | 9 | 22 | 2 | Clear negative statuses on allies in range, including self. Damage enemies normally.
+Canopy [aegis] | 15 | 76 | 0 | 15 | 2 | Grant 15 shield to allies in range, including self. Damage enemies normally.
+Inverter [invert] | 33 | 54 | 22 | 33 | 2 | Reverse the sign of horizontal wind for this shot only.
+Relay [relay] | 24 | 50 | 18 | 24 | 2 | Gain one extra charge after actual enemy HP or armor loss in advanced mode.
+
+
+10. RESOLVING SPECIAL WEAPONS
+Generation and reflection
+For fan launches assign IDs in table offset order. Delayed launches use the initial muzzle, wind and speed modifiers even if the shooter moves due to a previous blast. New children receive increasing IDs and begin motion on the next tick. Give each child its own swept collision check. Never recursively spawn the same pattern.
+Compute the outward terrain normal at rounded contact column x. Clamp sample indices at map ends. Let reflected children start three units outside the surface along the normal. Skip the remainder of the contact tick after a bounce. If speed drops below 25, detonate at rest. Fuse alone waits stationary at its last safe point until tick 179 and detonates at the end of tick 179. Stop Fuse after eight reflections and wait at its last safe point. A tank hit always detonates a bouncing or burrowing parent immediately, without further bounces or underground travel.
+slope = (H[min(1200,x+3)] - H[max(0,x-3)]) / 6
+n = normalize(slope, -1)
+vNext = retention * (v - 2 * dot(v,n) * n)
+retention = 0.82 for rubber, 0.68 for other rebounds
+For Echo calculate the normal using the pre-blast surface and then cut the crater. If the next position after any rebound still lies in solid terrain, detonate once and terminate instead of repeatedly colliding. When Fuse reaches its time limit while airborne, detonate at its current position after that tick's movement. A same-tick contact wins, with one explosion only.
+
+Burrow and apex
+A burrow begins at the first ground contact. Sample the normalized incoming velocity before altering it. Measure the listed distance along that vector unless the row specifies horizontal or vertical displacement. Resolve defined underground blast points in listed order on that tick, ignoring intervening tank contact. Discard points outside horizontal bounds. A visual drill trail does not create a separate tunnel. For paired blasts use the pre-edit surface as the reference.
+Split apex parents once, on the first tick where previous vertical velocity was negative and new vertical velocity is nonnegative. Resolve contact before splitting. If a parent contacts early use one ordinary blast at its listed base damage. For N children and spread S use the following horizontal offsets in ascending order. Default initial child vertical velocity is zero. Plumb (drop) overrides horizontal velocity to zero. Halo and Plumb ignore wind only after splitting. Ballast always overrides Inverter.
+offset(i) = N == 1 ? 0 : -S + 2*S*i/(N-1)
+childVx = parentVx + offset(i)     i in [0,N-1]
+
+Fields and displacement
+Ember, Frost, Static and Patina (acid) create a fixed circular field centered on the impact. For each living seat at creation store an independent number of future personal turn starts. At each of those starts, test the current circle boundary against the original R. A turn outside still consumes a check. A newly created field never ticks during the firing command. Store a unique key for field ID, target and personal turn number. Different fields can stack damage up to their own caps. Multiple freezes halve movement once, multiple locks expire together and Anchor reductions use only the largest value.
+Apply Anchor reduction first and then halve with floor for Frost. A movement restriction can never produce negative fuel. Static prevents activation on that turn. Patina consumes only actual armor after Insulator and remaining cap. It ignores shields, never spills into HP and spends budget only for armor removed. Ember uses normal defense. A cleanse cancels remaining harmful checks for that recipient and clears outstanding Anchor, Frost and Static restrictions. It never refunds movement already spent.
+Well and Gust test range before editing terrain. Move targets along x after terrain edits in seat order. Use 24 columns toward the center or 38 away. A pull stops at the center. A push exactly at the center follows the original firing direction. Ignore slope and fuel but preserve separation, boundaries and seat order. Update y from the new x.
+
+Support and combinations
+Solo allies mean the shooter alone. Cleanse (clean) and Canopy (aegis) replace friendly damage with their listed benefit. Enemies receive normal damage. Siphon (leech) heals once at the end of the immediate volley by min(12, floor(totalEnemyHpLoss / 2)) while the shooter remains alive. Relay awards at most one bonus for any actual enemy HP or armor loss and respects the shared charge cap. A pure shield hit never triggers Relay or Anchor.
+* A wall blocks a low shot. Use Ridge in front of yourself, then Vault to move onto the favorable side of the obstruction. Verify that jumping never overlaps the other tank.
+* An armored opponent is standing on a crest. Use Needle to reach hull through armor, or Fault to remove the firing platform. Both choices should change the next turn in visibly different ways.
+* A teammate is inside Ember. Cleanse removes their pending checks without damaging them. It can still injure an opponent inside the same radius. Keep separate public event lines for support and damage.
+
+
+11. MAPS AND ENCOUNTER DESIGN
+Use the anchors in ascending x order from 0 to 1200 at intervals of 100. G scales the base gravity of 330. W is the absolute wind bound. Use the map's eight colors in order for sky top, sky middle, horizon, moon, far ridge, near ridge, solid ground and contour. Cache the immutable background independently from terrain. Match creation must copy immutable source terrain into a fresh mutable state.
+
+Moon Hill   /   kiln
+Moderate gravity, a central crest and forgiving side shelves. Use for the first lesson and regression tests.
+G = 1     W = 18     P = [387, 372, 363, 425, 418, 360, 323, 360, 418, 425, 363, 372, 387]
+Colors   #091328 #213967 #5887ab #ffedd1 #385279 #263952 #0e1c30 #62e4d6
+
+Salt Sea   /   salt
+A broad central bowl rewards angled entries. Lighter gravity and wider wind shifts punish a memorized solution.
+G = 0.9     W = 24     P = [380, 352, 352, 371, 425, 443, 448, 443, 425, 371, 352, 352, 380]
+Colors   #112440 #28627c #72adb6 #ffeedb #40768a #2c5166 #122838 #84f4ed
+
+Orchid Pass   /   orchid
+Tall twin ridges shelter a deep middle pocket. Split rounds and bank shots can reach behind the summits.
+G = 1.06     W = 16     P = [392, 402, 402, 302, 266, 381, 444, 381, 266, 302, 402, 402, 392]
+Colors   #261d50 #955ab3 #ffb39e #ffdfbf #70438c #423568 #221939 #ff8bc6
+
+Basalt Crown   /   basalt
+A high center and strong gravity make low direct lanes rare. Drill a route or use a carefully measured high arc.
+G = 1.15     W = 12     P = [396, 410, 410, 373, 408, 346, 236, 346, 408, 373, 410, 410, 396]
+Colors   #110f2d #753654 #f27b48 #ffbd77 #873951 #46263d #221626 #ff7952
+
+Sky Reef   /   reef
+A low, rolling surface and the strongest wind reward a deliberate choice between low flight time and a high arc.
+G = 0.83     W = 28     P = [367, 368, 368, 398, 395, 411, 394, 411, 395, 398, 368, 368, 367]
+Colors   #092844 #247d87 #97eac2 #edffd1 #407584 #215666 #122c42 #73e6b9
+
+Silent Orbit   /   orbit
+Low gravity, modest wind and a deep central valley favor deliberate long flights and vertical drops.
+G = 0.76     W = 10     P = [387, 360, 360, 302, 328, 411, 467, 411, 328, 302, 360, 360, 387]
+Colors   #080d26 #273364 #ad79a5 #f5dffb #4a4681 #332e61 #181732 #b99afa
+
+Starting fairness
+The two inner spawn columns are nominal. Some inner pads on irregular hills exceed Dezh's 26-degree limit. For team play search left from 220 toward 200. For free-for-all search left from 420 toward 400. Take the first column x where both x and 1200-x are at or below 26 degrees. Use this mirrored pair for every chassis. Keep outer columns at 100 and 1100. The expected pairs are below. Duel positions always remain 170 and 1030.
+Map | Team seats 1 and 3 | Free-for-all seats 1 and 2
+kiln | 216 and 984 | 417 and 783
+salt | 220 and 980 | 420 and 780
+orchid | 209 and 991 | 408 and 792
+basalt | 220 and 980 | 416 and 784
+reef | 220 and 980 | 420 and 780
+orbit | 217 and 983 | 411 and 789
+Check all initial spawns against map bounds, separation and slope for all eight chassis. Place tanks exactly on the generated surface without flattening pads. In free-for-all, verify that the middle pair can aim in both directions. If a new map fails spawn validation, block it at content-build time. Never silently move a tank after a client joins.
+For quick duel, choose the map and opening seat independently on the server. A private host may choose a fixed map or a server draw. Freeze inputs at match creation. A rematch uses a fresh match ID, wind seed, unmodified terrain, ammunition and health. The rematch may retain the map by explicit room preference.
+
+
+12. PRACTICE, BOTS AND PROGRESSION
+Practice that survives reload
+Offer an untimed bot duel and two-player hot-seat. Practice uses exactly the same reducer as online matches. On a shared device place a short handover cover between turns, showing the incoming player and a Ready action. Hide the other player's draft. Allow repeat with identical seed, fresh practice, change difficulty and return home. Ensure tutorial objectives survive a reload.
+Write the entire local post-action snapshot, content version, bot state, pending bot turn, settings and last confirmed aim to one IndexedDB transaction before showing a completed action. If reloaded mid-animation, skip to that state. If a bot reply is due, calculate it once against the stored turn key. Coordinate two practice tabs with a revision check. When storage is blocked or full, disclose that progress is temporary. Never merge local simulations into online stats.
+
+Computer opponents
+A bot samples the same legal shots using the shared physics in a worker, with its own deterministic random stream. It sees the current wind, public terrain and allowed resources. No reading future wind, player drafts or private events. Keep a bounded number of candidates. Include a plausible fallback when all candidates miss. Recheck legality after applying a difficulty error.
+Level | Budget and aim error | Decision behavior
+Cadet | 24 candidates. Uniform integer error up to 5 degrees and 8 power. | Mostly Core. Prefer a safe visible target. Correct a miss toward the observed impact next turn.
+Ranger | 96 candidates. Error up to 2 degrees and 3 power. | Consider three legal weapons, a short move and armor. Avoid high self-damage.
+Surveyor | 240 candidates. Error up to 1 degree and 1 power. | Consider high and low arcs, movement, cover, field risk and one skill. Retain imperfect aim.
+Score candidates with the formula below. Enumerate coarse angles before refining promising pairs. Break equal scores with the bot stream. Limit presentation delay to 450–1100 ms. Simulation work cannot stall pointer input. Cancel an obsolete bot task when the user resets or switches matches.
+score = enemyLoss - 1.4*selfLoss - 1.8*allyLoss
+        + 25*enemyEliminations - 30*allyEliminations
+        + 0.15*coverGain - 3*rareAmmoSpent
+Define coverGain as the increase in height of the highest intervening column within 100 units toward the nearest opponent, clamped to -40 through +40. Use upward height, not screen y. Rare ammo means a weapon whose initial quantity is one.
+
+Account economy
+A completed eligible online match awards 30 XP, plus 20 for a win or 10 for a draw. Surrender and two-timeout elimination earn zero for that seat. Defeat in ordinary combat retains completion XP. A player eliminated earlier in a team game receives the eventual team outcome unless disqualified. Cancelled lobbies, abandoned unstarted games, practice and replays award zero.
+level = min(12, 1 + floor(totalXp / 100))
+Show a cosmetic badge at levels 3, 6, 9 and 12. Unlock contour colors, track stamps and result emblems only. Never scale physics or stock by spending, ownership or level. Track volleys, volleys with effective enemy loss, total effective damage, direct contacts, meaningful assists, outcomes and chosen chassis. Accuracy equals qualifying volleys divided by fired volleys. Count a volley once even if a later field tick is its first enemy loss. Display a dash for zero shots.
+A support assist is one allied heal or shield that restores at least one point or absorbs actual damage before expiring. Cap assists at one per support action per recipient. Keep support metrics separate from XP. Show a ledger such as completion 30 plus win 20 equals 50. A user at 85 XP who wins reaches 135 XP and level 2, even across repeated result reloads.
+
+
+13. EMAIL IDENTITY AND PRIVATE DATA
+Restore identity, profile and match independently. A persistent sign-in alone cannot restore an excavated map or a pending shot.
+Use Firebase Authentication with the Email/Password provider. The browser uses the modular SDK. The Node API verifies Firebase ID tokens with the Admin SDK. The database stores gameplay data by verified UID. Do not make an email address the record key. Use the same origin for web and API where possible. Separate development, test and production project configuration.
+
+Registration and verification
+1. Collect email, password, confirmation, display name and the trusted-device choice. Trim email, preserve the password exactly and validate policy against the configured provider. Accept a display name of 3–18 grapheme clusters using letters, marks, digits, spaces and a zero-width non-joiner. Normalize and trim, reject control and direction-override characters, and render names as text.
+2. Set persistence before sign-up or sign-in. Use browserLocalPersistence for an explicitly trusted device and browserSessionPersistence by default for a shared device. Both should withstand a normal same-tab refresh with storage available. If persistence fails, explain the limitation before claiming a remembered session.
+3. Register with createUserWithEmailAndPassword, create the private profile once through an authenticated bootstrap endpoint, then call sendEmailVerification. Profile creation is idempotent. A failed profile write can be retried after login without creating another account. Keep a pending name draft only until bootstrap succeeds.
+4. On verification return, reload the provider user, force a fresh ID token, re-fetch the profile and validate the verified claim on the server. Require verified email for queueing, room membership and online play. Allow unverified users to complete bootstrap, verify, access their own basic account settings and practice locally.
+5. Use signInWithEmailAndPassword for returning users. Wait for the first settled identity event before rendering signed-out UI. Refresh an expired token once through the SDK. On a second authentication failure freeze commands and offer sign-in while preserving the authorized return route.
+
+Recovery and privacy
+Use sendPasswordResetEmail with a generic confirmation whether or not an account exists. Support expired and already-used links with a fresh request path. Put a 60-second resend delay in the interface and apply server/provider abuse controls. Allow only approved action-link origins. Remove processed action parameters from navigation history. Avoid recording action URLs, passwords, raw identity tokens or service credentials.
+Send an ID token over HTTPS in the Authorization header. Verify it for the configured project on every protected request. Derive the UID from verified identity. Confirm role, membership and phase in addition to authentication. Keep service credentials on the server. Never copy tokens into application-managed localStorage, replay payloads, analytics or query strings. Use provider-managed identity persistence.
+Confine Firestore game reads and writes to the trusted API via restrictive client rules. Treat server Admin access as privileged. Project only safe public fields to other players. Public match views use seat numbers and display names. Exclude private UIDs, email, password reset details, reward records and private aim drafts. Allow only known web origins. Limit body size and rate-limit invitation attempts, queue activity and actions independently.
+
+Switching and deleting accounts
+On sign-out detach subscriptions, abort requests, release tab ownership and clear that user's local drafts, pending commands and private caches. Show that the match clock continues. Use an identity generation counter so a late response for player A cannot update player B's screen. A new login restores committed server state.
+Deletion requires a clear confirmation and recent reauthentication. Explain the effect on a live seat. Record a recoverable deletion job, stop queueing, resolve an active seat as surrender at the next legal boundary, clear personal records and anonymize retained match references. Remove the provider user through the authorized flow. Make retries safe and expose a recoverable failure state. Document retention choices and which aggregate history remains.
+Integration references
+https://firebase.google.com/docs/auth/web/auth-state-persistence
+https://firebase.google.com/docs/auth/web/manage-users
+https://firebase.google.com/docs/auth/admin/verify-id-tokens
+
+
+14. ROOMS, MATCHMAKING AND LIVE DELIVERY
+Lobby invariants
+Generate a six-character private code from an unambiguous alphabet with server-side randomness and collision checking. Treat the code as an invitation, never as authentication. Expire it after 15 minutes or immediately on start. Let the host refresh an expired code if the room is still open. Limit a room to its expected two or four unique seats. Joining twice returns the same membership. Competing last-seat requests must yield one success.
+Editing team, map, rules, arsenal or optional seam resets all ready flags. A chassis edit clears that player's ready flag. Start only on a full roster of distinct verified users with all flags true. Finalize seats, content version and seed in the start transaction. If the host leaves before launch, transfer ownership by join time then seat number. A started match continues without a host.
+
+Queue and rematch
+Maintain one reservation per UID covering open room, queue ticket or live match. Switch between states atomically. Quick match uses oldest compatible ticket, excludes self, checks both current reservations and creates one duel. On a cancel/match race report the committed state. Never insert a hidden bot into a human queue. After 25 seconds offer a visible choice to keep waiting or explicitly cancel and practice.
+Rematch votes belong to the completed match and expire after 60 seconds. A unanimous vote from the full original roster creates one new match if everyone is free. A repeated last vote returns the same new ID. Decline or timeout leaves the old result untouched. A late rematch cannot remove someone from a different live game.
+
+State propagation
+Use an authenticated fetch stream with a revision cursor or equivalent long polling. Keep bearer tokens out of URLs. Start with a full authorized snapshot and request events after revision N without a gap between the two reads. Return the latest committed revision and server time. If the retained stream starts after the requested cursor, explicitly require a fresh snapshot.
+Deduplicate applied revisions. If the next event is greater than last applied plus one, temporarily disable input and resync. Cancel obsolete subscriptions when routes, identities or match IDs change. Reconnect with jittered backoff from 0.5 to 8 seconds. When streaming is unavailable, poll around once per second during a live turn and back off in the lobby. No per-frame database writes or continuous aim broadcasting.
+
+
+15. DATA MODEL AND API
+Use one authoritative Node service, a pure deterministic reducer, typed shared contracts and Firestore for durable writes. The client predicts only drafts and presentation. The server owns simulation, clocks, content version, inventory, progression, permissions and results. Keep SDK and DOM calls outside the reducer. Time, seed and actor are explicit reducer inputs.
+
+Durable records
+Path | Required fields and invariants
+profiles/{uid} | displayName, locale, settings, selectedChassis, xp, level, stats, activeMatchId, lastResultId, schemaVersion. No client-assigned XP.
+reservations/{uid} | kind, targetId, createdAt, updatedAt. One current claim per person. Update transactionally with the referenced record.
+rooms/{id} | ownerUid, status, codeRef, expiresAt, seats, teams, readiness, config, revision. Store code lookup separately for uniqueness.
+tickets/{uid} | createdAt, mode, preferredChassis, status, matchingAttempt. FIFO query by compatible live status.
+matches/{id} | ruleset, schemaVersion, contentVersion, mapId, mode, config, member mapping, phase, revision, round, cursor, order, wind, rngState, H, tanks, fields, seams, shotBudgets, timing and result.
+matches/{id}/commands/{key} | Actor-scoped command ID, normalized input, accepted revision and immutable receipt. Never overwrite a receipt with different input.
+matches/{id}/events/{revision} | Public ordered deltas, shot log, playback times, surface changes, turn transition and schema version. Keep private data separate.
+matches/{id}/checkpoints/{revision} | Initial state and a compact checkpoint every five completed turns for replay seeking. No credentials or private draft.
+rewards/{matchId_uid} | Outcome, eligibility, XP delta, stats delta, final revision, settledAt. Unique per match and UID.
+jobs/{id} | Job type, matchId, turnKey, expected phase, dueAt, retry state and lease expiry. A sweep can recreate missing due work.
+Each tank record contains seat, team, chassis, x, hp, armor, shield and expiry, remaining fuel, paid distance, ammo by ID, charge, active flags, passive flags, pending modifiers, status application IDs, personal turn counter, timeout streak and elimination reason. Persist current heights, never just a seed. Store one-dimensional heights or packed bytes with a versioned decoder. Use bounded event logs and compact terrain runs. Avoid a single growing match document.
+Keep summaries until the player deletes them or the account. Default detailed replay retention is 30 days after completion. Retain command receipts through active play and the replay window. Preserve settlement uniqueness independently from event cleanup. Index open tickets by status and creation time, active matches by phase and next due time, and private history by participant and completion time. Document migration, retention and cleanup jobs.
+
+HTTP contract
+Use JSON with versioned schemas and reject unknown mutable fields. Every changing request supports retry-safe identification. All times crossing the API are UTC epoch milliseconds. Match snapshots include serverNowMs, revision, turnKey, phase, playbackStartMs, resumeAtMs, turnDeadlineMs and the authorized view of the current state.
+Method and path | Behavior
+POST /api/me/bootstrap | Create the caller's missing profile exactly once. Repeated calls return current data.
+GET or PATCH /api/me | Read private profile and reservation. Patch only allowed settings, name and future chassis.
+DELETE /api/me | Validate recent confirmation and start the account deletion job.
+POST /api/rooms | Create an owned room and reserve the creator's seat.
+POST /api/rooms/:code/join | Validate code, expiry, capacity and duplicate membership atomically.
+GET /api/rooms/:id | Return member view, roster, configuration, readiness and revision.
+POST /api/rooms/:id/{operation} | Implement separate ready, configure, chassis, renew-code, start and leave operations. Validate host privileges per action.
+POST, GET or DELETE /api/queue | Enqueue idempotently, fetch current status or cancel against a reservation.
+GET /api/matches/:id | Return authorized snapshot and any committed playback still in progress.
+POST /api/matches/:id/actions | Validate and commit move, skill, fire, pass or forfeit. Return a stable action receipt.
+GET /api/matches/:id/events?after=N | Read public ordered events after revision N for an authenticated member.
+POST /api/matches/:id/rematch | Record accept or decline. Return the new match only when unanimously created.
+GET /api/history?cursor=... | Return the caller's next page of results and replay availability.
+GET /api/matches/:id/replay | Return authorized historical checkpoints and events, or a clear expired state.
+
+A complete fire request
+POST /api/matches/m_demo_24/actions
+{
+  "schemaVersion": 1,
+  "type": "fire",
+  "matchId": "m_demo_24",
+  "commandId": "d499c455-f506-4a87-bb00-7eb9fbfb2f30",
+  "turnKey": "m_demo_24/1/0",
+  "expectedRevision": 7,
+  "angle": 39,
+  "power": 82,
+  "direction": 1,
+  "weaponId": "core"
+}
+All actions share the first six fields. Move adds only dx. Skill adds abilityId and only the targetSeat or direction required by its definition. Fire uses the four shot fields above. Pass and forfeit add nothing. A fire path ID must match the body. The client never supplies UID, position, velocity, terrain, calculated damage, time remaining, winner or XP. Reject unsupported schema versions explicitly.
+
+A stable receipt for the sample
+{
+  "commandId": "d499c455-f506-4a87-bb00-7eb9fbfb2f30",
+  "matchId": "m_demo_24",
+  "acceptedRevision": 8,
+  "eventRevision": 8,
+  "phaseAtCommit": "PLAYBACK",
+  "summary": {
+    "tickIndex": 124, "impact": [1015, 353],
+    "targetSeat": 1, "armorLoss": 26, "hpLoss": 6
+  }
+}
+The sample assumes the reference state at revision 7. Start new games at revision 0. Increment the revision once per committed action or scheduled transition. A denormalized or imported test snapshot can start at revision 7. Live time belongs in an outer response envelope, separate from the immutable receipt. A replayed receipt for revision 8 must never roll a UI at revision 11 back to revision 8.
+Status | Client action
+401 unauthenticated | Refresh identity once. If still rejected, offer sign-in.
+403 forbidden | Stop the action and hide inaccessible data. Explain verification or membership failure safely.
+404 missing | Show the appropriate home, room or history fallback.
+409 conflict | Resync on stale revision or expired turn. Treat command ID reuse with different content as a client defect.
+410 expired | Describe the expired invitation or unavailable replay and offer a valid next action.
+422 invalid | Show the correct field or reason such as exhausted ammo. Do not retry unchanged.
+429 throttled | Honor the retry delay and prevent duplicate clicks.
+503 unavailable | Keep the last confirmed view and reconcile the original pending request on recovery.
+
+
+16. ATOMIC TURNS AND REFRESH RECOVERY
+A lost response must be indistinguishable from a normal accepted shot after reconciliation. One command produces at most one accepted mutation, one ammo debit and one set of effects.
+
+Browser outbox
+Before sending any online action, create a stable random command ID and persist the exact normalized payload in IndexedDB, partitioned by UID, match and turn. Only one unresolved local mutation per match may be in flight. Lock additional actions until reconciliation. Never queue speculative offline turns. If a durable outbox cannot be written, warn the user and block a new online mutation until storage is available. Offer a retry and keep the canonical match accessible.
+Keep a separate local aim draft with owner, match, turn key, base revision, power, angle, facing, selected ammo and update time. Flush on input settling, visibility change and page hide. A draft cannot move a tank, extend a deadline or authorize a shot. Confirmed moves live on the server. A different device restores all committed data. Unsaved aiming gestures are device-local.
+
+Server transaction
+1. Verify identity, verified email, member access, schema and route. Capture trusted request admission time and normalize the payload once. Use a stable action key scoped to the match and verified actor. Never derive it from a client-supplied UID.
+2. Inside a Firestore transaction read the match, membership and prior receipt first. A matching earlier input returns the original receipt even if the turn has advanced or the game has ended. A different payload with the same key returns a conflict. This check comes before rejecting a stale revision, elapsed clock or terminal phase.
+3. For a new command require the current turn key, expected revision, legal phase, actor and valid resources. Only the active player may move, fire, pass or use a skill. Forfeit follows its separate membership rule. At or after the deadline reject ordinary turn input. Concurrent timeout and input can never both advance a turn.
+4. Calculate the next state with the pure reducer. Collect required profile, settlement, reservation and job reads before writing anything. Recheck invariants on every transaction retry. No emails, notifications, external calls, fresh randomness or non-idempotent effects inside the retryable callback.
+5. Atomically commit the next state, revision N+1, event, ammunition change, receipt and next due transition. A terminal action also writes each missing reward receipt, profile increment, final stats and reservation release in this transaction. Apply the same settlement path to terminal effects, timeouts and surrender.
+6. Notify subscribers after success only. A notification failure leaves the durable event readable. Return the stable receipt plus current server time. A repeated receipt may acknowledge a pending outbox entry but cannot replace a newer local snapshot.
+Transaction reference
+https://firebase.google.com/docs/firestore/manage-data/transactions
+
+Time and playback
+Store the confirmed post-shot state plus enough prior positions and ordered events to display the visible flight. Include before-and-after height runs, muzzle, trajectory samples, impacts and settling changes. Keep animation data separate from the canonical state. A compact replay can interpolate samples every third tick plus exact contacts. Never apply damage from a visual callback.
+flightMs = ceil((lastEventTickIndex + 1) * 1000 / 60)
+playbackMs = clamp(flightMs + 420, 650, 4800)
+resumeAtMs = playbackStartMs + playbackMs
+turnDeadlineMs = resumeAtMs + 30000
+Use the server's accepted logical shot time for playbackStartMs. Compress long presentations to fit the cap without changing simulation. Pass uses a 300 ms handoff. For regular movement and skills preserve the existing clock. The next AIM transition applies due start effects exactly once and records a new revision. Shortening animations for accessibility never creates an earlier playable turn.
+Schedule durable transitions using match ID, phase, turn key and a stable deadline generation. A move can change the match revision without canceling the original timeout. Each job reads the latest state transactionally, verifies its time and generation, and has no effect after a newer turn wins. Re-schedule safely when a deadline legitimately changes. On restart scan overdue matches. Also reconcile on authoritative reads and new actions. Do not rely on a browser, an open socket or an in-memory timer to maintain turn order.
+If a service outage spans several deadlines, process them in chronological order from their saved due times, with a bounded catch-up loop and retry job. Never restart a 30-second turn from the reconnect time. Use server time to estimate clock offset and a monotonic local timer for display. Server decisions always win.
+
+Restore sequence
+settle identity -> GET /api/me -> resolve membership -> authorized snapshot
+-> subscribe after revision -> reconcile own pending action -> apply newer events
+-> validate local draft -> enable only legal controls
+If the saved profile points to a missing or terminal reservation, reconcile it on the server. Compare the latest membership with any user-scoped outbox entry, including a pending command for a just-finished match. A lost terminal response can be reconciled by receipt on the old match even after activeMatchId was cleared. Never replay another user's command.
+Interruption | Required recovery
+While aiming | Restore the confirmed position and remaining time. Restore local aim only if owner, match, turn and revision match and ammo is still legal.
+After move, before response | Retry the same ID and body. Fuel and x change once. Discard stale aim if its revision is no longer current.
+After Send, before commit | Retry the exact request after reconnect. Accept only if still legal. A later turn must never receive the old action.
+After commit, before ACK | Read the receipt before checking the stale revision. Never create another command ID to recover the same shot.
+During flight | If within the playback window, seek to elapsed server time or show the settled state. Never restart combat logic. Keep actions disabled through resumeAt.
+Across a turn deadline | Fetch the actual next state, missed-turn count and owner. A late arrival can watch or act only if now eligible.
+Two tabs submit different actions | At one revision only one mutation succeeds. The other receives a conflict and loads the current snapshot. Use tab coordination only as a UX aid.
+Result or reward reload | Read the existing outcome and reward ledger. Do not write XP again, even after rematch.
+Token expires or account changes | Pause actions. Refresh once. Rebind listeners to verified identity and refuse cross-user drafts or old pending writes.
+Server restart | Rebuild due jobs from storage. A stale job cannot shorten a later turn or pay a duplicate reward.
+
+Time example for QA
+A volley starts at 100000 ms. For 125 integration steps flightMs is 2084 and playbackMs is 2504. Resume occurs at 102504. The next deadline is 132504. On reload at 101000, 1504 ms of presentation remain. On reload at 110000 the clock shows about 22.5 seconds remaining. Repeated reloads must keep the same deadline.
+
+
+17. RENDERING, AUDIO AND REPLAY
+Drawing order and performance
+Draw cached sky, distant ridges, the current soil polygon, seams and field marks, chassis, turret, projectile trails, impacts, floating values and the compact active marker. Keep the HUD in accessible HTML. Generate terrain geometry from the live samples. Update only dirty column ranges where useful. Avoid reconstructing the React tree for every simulation tick. Dispose observers, event listeners, audio nodes, streams and animation frames when leaving a match.
+Default procedural/vector graphics & pluggable custom sprite sheet packs: Ship original built-in procedural/vector Canvas 2D rendering as the zero-asset default so the full game runs cleanly with no external image files. Isolate all drawing behind a VisualAssetProvider / SpritePackRegistry layer (strictly client-side and outside packages/sim) that supports optional custom Sprite Sheet Packs without changing code or physics.
+Separate tracks, hull and rotating barrel, mirroring each chassis around the pivot. With a 256 by 160 hull source use pivot (137, 66), and for a 192 by 64 barrel use pivot (32, 32). Starting scale is 0.219 world units per source pixel; place the painted muzzle at x = 178 px (146 px right of pivot: 146 * 0.219 ~= 32 world units) so visuals match the 32-unit physics offset. Track motion loops over four frames at 12 fps. Barrel recoil offsets are 0, 2, 1 and 0 world units at 24 fps. Neither animation nor custom sprites ever change hit geometry.
+Custom Sprite Sheet Pack contract (schemaVersion 1): Support loading packs from static public/assets/packs/<packId>/manifest.json (+ PNG/WebP sheets) AND runtime local import in Settings -> Graphics Pack (accepting manifest.json + PNG/WebP files or a .zip bundle, persisted locally in IndexedDB, previewed live in Hangar, with one-click Reset to Default Vector Art). Manifest fields: schemaVersion (1), packId, name, author, scale (default 0.219), optional chassis overrides keyed by chassisId (hull {sheet,x,y,w,h,pivotX,pivotY}, tracks {sheet,x,y,frameW,frameH,frames:4,fps:12,pivotX,pivotY}, barrel {sheet,x,y,w,h,pivotX,pivotY,muzzlePx}), and optional overrides for projectiles (by weaponId or family), explosions (strip), terrainTexture (tileable fill), and skyBackdrop (by mapId). Any missing slot or failed image load must silently fall back to the default procedural/vector renderer. Include a Download Sprite Sheet Template action that exports a valid example manifest.json and a 256x160 / 192x64 reference alignment guide PNG with pivot and muzzle crosshairs.
+Event | Visual cue | Audio and timing
+Move | Two small dust puffs from the trailing track. Stop at the actual legal column. | Soft mechanical loop, fade after release.
+Launch | Warm flash at the true muzzle, short recoil, thin fading trail. | Low click plus short body sound. Never repeat on ACK.
+Armor impact | Brief segmented flash and a shield-shaped value. | Dry tick separate from hull sound.
+Hull impact | Warm ring, capped dust burst and signed HP loss. | Short low thump with distance attenuation.
+Excavation | Contour reveals changed columns and a tank settles over about 180 ms. | Soft grit after the primary hit.
+Field | Small patterned outline and remaining check count. | One creation tone. No looping alarm.
+Last seconds | Clock changes shape and color at five seconds. | Optional ticks in the final three seconds only.
+Result | Hold the final landscape behind a compact summary. | One original short motif. Respect mute and reduced motion.
+Unlock audio after interaction. Expose master and effects volume. Offer mute, reduced motion and reduced particles. Default camera shake is off. Cap live cosmetic particles at 120 on desktop and 48 in economical mobile mode. Coalesce simultaneous impacts for audio. A muted background tab does not block timers or results.
+
+Replay and performance budgets
+Replays are read-only. Start from the closest checkpoint, apply ordered events until the selected point, and render the saved path. Offer pause, next volley and 0.5x, 1x and 2x playback. A scrub cannot send an action, consume ammo or invoke settlement. Hide private data. If a legacy ruleset is unavailable, play recorded deltas when compatible or show the result with a clear explanation.
+Target a steady 60 fps on a representative desktop and 30 fps on a lower-end mobile profile. Target p95 turn resolution under 150 ms for pure simulation, excluding network and storage. Target initial interactive practice under three seconds on the declared reference network. Measure device, browser, sample count, frame times, startup and payloads. Report actual measurements and any missed targets. Test a full spread, multiple fields, simultaneous terrain edits and repeated entry and exit. Reduce decorative work before compromising deterministic rules.
+
+
+18. BUILD SEQUENCE AND RELEASE TESTS
+Use each milestone as a working checkpoint. Keep previous gates passing. Record changed files, commands, failures and the first remaining task so implementation can continue across sessions.
+Stage | Deliverable | Exit evidence
+1. Content and kernel | Typed definitions, deterministic reducers, schemas, map generation and fixture builder. | Eight unique chassis, 48 weapon IDs, eight families of six, six valid maps and every reference row pass.
+2. Playable practice | Responsive field, controls, Core, bot reply, hit feedback, edited terrain and local saves. | Complete the two-turn reference case through the actual UI. Reload between turns and compare final state.
+3. Account and profile | Email sign-up, verification, login, logout, reset, trusted-device option, profile and settings. | Two isolated users cannot see one another's private state. Reload honors persistence policy.
+4. Online duel | Queue, lobby, server simulation, event delivery, timers, outbox and settlement. | Two independent clients complete a duel. Lose an ACK, restart a worker and verify one outcome.
+5. Full combat | All families, skills, fields, maps, four-player formats, advanced options, bots and tutorials. | Per-ID behavior tests and complete team and free-for-all games with eliminated seats and ties.
+6. Production readiness | History, replay, accessibility, performance, rules, indexes, deployment notes and recovery runbook. | Repeat the acceptance suite against a clean build and list remaining external setup truthfully.
+
+Minimum automated suite
+* Content validation checks IDs, dimensions, health, color roles, anchor count, valid quantities, supported behaviors, cap ranges, map symmetry, legal spawns, and custom Sprite Sheet Pack manifest validation with graceful fallback to default procedural vector art and zero physics mutation. Test normal behavior and at least one edge case per weapon and ability. A matching name or icon alone is insufficient.
+* Physics checks every reference row, both directions, minimum and maximum angles and power, inverse and suppressed wind, top re-entry, side exit, muzzle obstruction, thin ridges, delayed detonation, bounce retention, trajectory split timing, terrain-depth bounds and maximum ticks. Compare repeated simulations with the same seed.
+* Combat checks direct and splash damage, self-elimination, friendly fire, double knockout, shield then penetration, exact zero HP, armor-only corrosion, one-time healing, charge overflow, immunity, per-target caps across delayed damage and restoration of damaged terrain before a return shot.
+* Multiplayer checks simultaneous room joins, stale readiness, host transfer, queue cancel race, duplicate same-user entry, four seats, team alternation, disqualified reward, rematch race, client clock skew, old timeout after a move and a surrender during another seat's turn.
+* Identity tests cover the complete sign-up and verification flow, generic reset, expired links, duplicate bootstrap, denied nonmembers, disabled account handling, switching accounts during a slow request, sign-out clearance, deletion recovery and unavailable browser storage. Separate emulator evidence from real provider delivery.
+* Persistence tests inject failure before send, before commit, after commit before response, during flight, after reward and while signed out. Retry the identical input twice, then try reusing the ID with a different body. Confirm a single event, ammo debit, terrain edit and ledger entry. Refresh a timed turn repeatedly and assert identical deadline.
+* Browser tests use 320 by 620, 390 by 844, 844 by 390 and 1360 by 815 viewports. Exercise both locales, slider and drag, key repeat, touch cancellation, scrolling, modal focus, reduced motion, mute, orientation changes, reconnect and direct routes. No clipped controls or page-wide horizontal overflow.
+
+Acceptance walkthrough
+1. Create two isolated verified accounts. Set different chassis and device preferences. Start one controlled private duel using the reference seed in test infrastructure only. Pause on the initial snapshot and compare revision, terrain and wind across both players.
+2. Player A fires Core at 39 degrees and power 82. Drop the success response after the transaction commits. Reload A mid-flight. Both clients must converge on impact (1015, 353), Dezh at 132 HP, armor zero and surface column 1030 at 384. Verify the recorded Core quantity stays unlimited.
+3. Player B returns fire as specified in the reference duel. Reload again. Compare Kavir's HP, both sets of terrain edits and second-round wind. On another legal turn repeat the lost-response exercise with Trident, which must fall from three rounds to two exactly once.
+4. Race two tabs for the same revision. Stop the worker before the next deadline, restart it after expiry and verify a single timeout. Finish the match, reload the result twice, inspect history and replay, then run a consensual rematch. All original stats must remain unchanged by viewing or replaying.
+5. Run a four-seat advanced match with one seam consumed, a pending status, a forced displacement and a disconnected player. Restore midway and compare every visible state and the final result with an uninterrupted run of the same accepted commands.
+
+Balance review
+Treat first-pass values as tunable until playtested. Run at least 1000 mirrored bot duels across map, chassis and starting-seat combinations. Report first-player win rate excluding draws, draw rate, median turns, use rate, effective damage per volley, self-damage, weapon exhaustion, timeout rate and win rate by map and chassis. Swap sides and starting seat with matching seeds. Flag samples too small for a decision. Check human feedback separately.
+Investigate first-player win rate outside 45–55 percent, obvious repeated trap loops, any starting position without a legal shot, or weapons that dominate both damage and utility. Tune one variable at a time, rerun fixtures and publish the changed ruleset ID. Never silently rewrite an in-progress match or present a simulation target as a measured result.
+
+
+19. ENGINEERING HANDOFF
+Run and operate
+Deliver the complete source tree, editable assets and license notices, validated content, schema definitions, lockfile, emulator settings, access rules, index definitions, worker entry, environment template and a concise operator guide. The guide should cover email provider activation, approved domains and return routes, credentials supplied outside the repo, local services, worker scheduling, staging smoke test, backups, migrations and rollback.
+Provide working commands equivalent to the following. Use the project's actual package manager and document any differences. A new workspace should support an isolated local start without production credentials.
+npm ci
+npm run dev:local
+npm run typecheck
+npm run lint
+npm run test
+npm run test:integration
+npm run test:e2e
+npm run build
+npm run start
+npm run worker
+Document which commands are long-running and which services tests start automatically. Include safe client configuration and separate server-only settings. Fail clearly on missing production configuration. Serve the compiled app with direct-route fallback. Expose health and readiness checks without private data. Use structured logs for match revision, action latency, deduplication, deadline lag, reconnect and settlement outcome. Redact identity and payload details.
+Version schemas independently from game balance. On rollout, retain readers for active rulesets and old receipts. Back up data before a migration, test a restore in isolation and document how to revert the service while retaining matches created by the new version. If a cloud dependency cannot be exercised, document the exact unverified step and leave a runnable local path.
+
+Final response from the builder
+Give the owner the working entry point, install and run commands, implemented modes, observed test results and any real blockers. Clearly distinguish local practice, emulator-backed online tests, real provider verification and public deployment. Include reproducible evidence for the reference shot and for one recovered limited-ammo command. Avoid claiming a public URL, email delivery, load target or test result without evidence.
+Begin implementation now. Start with the first unmet acceptance gate, preserve the entire specification and continue through every runnable stage. A successful result is a playable, recoverable browser game with the complete content and a verifiable handoff.
