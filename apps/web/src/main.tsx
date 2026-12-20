@@ -1,8 +1,13 @@
-import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { createRoot } from 'react-dom/client';
 import '@fontsource-variable/space-grotesk';
 import '@fontsource-variable/vazirmatn';
 import './style.css';
+import './account/style.css';
+import { Screen } from './account/screens.js';
+import { labels } from './account/labels.js';
+import { identity } from './account/session.js';
+import { consumeAction } from './account/routes.js';
 import { Context, type UI } from './common.js';
 import { Brand, Icon } from './art/icons.js';
 import { SpritePackRegistry, type PackFiles } from './art/packs.js';
@@ -16,13 +21,23 @@ import { Hangar, NewPractice, Settings } from './panels.js';
 
 function App({ store }: { store: LocalSession }) {
   const saved = useSyncExternalStore(store.subscribe, store.snapshot);
+  const auth = useSyncExternalStore(identity.subscribe, identity.snapshot);
+  const profile = auth.phase === 'ready' ? auth.account?.profile : undefined;
+  const [syncError, setSyncError] = useState(false);
   const [pendingPrefs, setPendingPrefs] = useState<Partial<typeof saved.settings> | null>(null);
   const preferenceEdit = useRef(0);
-  const data = pendingPrefs
-    ? { ...saved, settings: { ...saved.settings, ...pendingPrefs } }
-    : saved;
+  const preferences = profile ? { locale: profile.locale, ...profile.settings } : saved.settings;
+  const data =
+    profile || pendingPrefs ? { ...saved, settings: { ...preferences, ...pendingPrefs } } : saved;
+  useLayoutEffect(() => {
+    preferenceEdit.current++;
+    setPendingPrefs(null);
+    setSyncError(false);
+  }, [auth.generation]);
   const { settings, match } = data;
-  const [route, setRoute] = useState(location.pathname);
+  const [url, setRoute] = useState(location.pathname + location.search);
+  const route = url.split('?')[0]!;
+  const a = labels(settings.locale === 'fa');
   const [modal, show] = useState(false);
   const [art, setArt] = useState(() => new CanvasAssets());
   const [packVersion, reloadPack] = useState(0);
@@ -34,16 +49,19 @@ function App({ store }: { store: LocalSession }) {
     document.documentElement.dir = persian ? 'rtl' : 'ltr';
     document.documentElement.classList.toggle('contrast', settings.contrast);
     document.documentElement.classList.toggle('reduce', settings.reduced);
-    document.title =
-      'QOWS · ' +
-      (route === '/settings'
-        ? t.settings
-        : route === '/hangar'
-          ? t.hangar
-          : route === '/home'
-            ? t.home
-            : t.practice);
-  }, [settings, persian, t, route]);
+    const titles: Record<string, string> = {
+      '/settings': t.settings,
+      '/hangar': t.hangar,
+      '/home': t.home,
+      '/practice': t.practice,
+      '/reset': a.reset,
+      '/verify': a.verify,
+      '/queue': a.quick,
+      '/friends': a.friends,
+      '/history': a.history,
+    };
+    document.title = 'QOWS · ' + (titles[route] ?? a.account);
+  }, [settings, persian, t, route, a]);
   useEffect(() => {
     let cancelled = false;
     async function load() {
@@ -63,7 +81,7 @@ function App({ store }: { store: LocalSession }) {
   useEffect(() => {
     function pop() {
       show(false);
-      setRoute(location.pathname);
+      setRoute(location.pathname + location.search);
     }
     function sync() {
       void store.refresh();
@@ -79,9 +97,12 @@ function App({ store }: { store: LocalSession }) {
       removeEventListener('keydown', unlockSound);
     };
   }, [store]);
-  function go(path: string) {
+  function go(path: string, replace = false) {
     show(false);
-    if (path !== location.pathname) history.pushState(null, '', path);
+    if (path !== location.pathname + location.search) {
+      if (replace) history.replaceState(null, '', path);
+      else history.pushState(null, '', path);
+    }
     setRoute(path);
     scrollTo(0, 0);
   }
@@ -102,6 +123,21 @@ function App({ store }: { store: LocalSession }) {
   const change: UI['change'] = (patch) => {
     const edit = ++preferenceEdit.current;
     setPendingPrefs((previous) => ({ ...previous, ...patch }));
+    if (profile) {
+      const { locale, ...settings } = patch;
+      void identity
+        .patch({ ...(locale && { locale }), ...(Object.keys(settings).length && { settings }) })
+        .then(() => {
+          if (edit === preferenceEdit.current) setSyncError(false);
+        })
+        .catch(() => {
+          if (edit === preferenceEdit.current) setSyncError(true);
+        })
+        .finally(() => {
+          if (edit === preferenceEdit.current) setPendingPrefs(null);
+        });
+      return;
+    }
     void store
       .commit((s) => ({ ...s, settings: { ...s.settings, ...patch } }))
       .finally(() => {
@@ -118,7 +154,7 @@ function App({ store }: { store: LocalSession }) {
         }
       });
   }
-  const practice = ['/', '/practice'].includes(route);
+  const practice = route === '/practice';
   return (
     <Context.Provider
       value={{
@@ -195,6 +231,17 @@ function App({ store }: { store: LocalSession }) {
           </div>
         </div>
       </header>
+      {auth.phase === 'offline' && ['/settings', '/practice', '/hangar'].includes(route) && (
+        <aside role="status" className="service">
+          {auth.notice === 'unconfigured' ? a.setupStatus : a.offlineStatus}
+        </aside>
+      )}
+      {auth.temporary && <aside className="service">{a.temporary}</aside>}
+      {syncError && (
+        <aside role="alert" className="service">
+          {a.error}
+        </aside>
+      )}
       {store.temporary && (
         <aside role="alert" className="warning">
           {t.saveFail}
@@ -207,25 +254,14 @@ function App({ store }: { store: LocalSession }) {
       ) : route === '/hangar' ? (
         <Hangar />
       ) : (
-        <main className="home page">
-          <section className="panel form">
-            <Brand />
-            <h2>{locale.map(match.mapId)}</h2>
-            <p>
-              {locale.chassis(match.tanks[0]!.chassis)} · {locale.chassis(match.tanks[1]!.chassis)}{' '}
-              · {t.round} {locale.n(match.round)}
-            </p>
-            <button className="primary" onClick={() => go('/practice')}>
-              {t.resume}
-            </button>
-            <button onClick={() => show(true)}>{t.newGame}</button>
-            <button onClick={() => go('/hangar')}>{t.hangar}</button>
-          </section>
-        </main>
+        <Screen path={route} key={auth.generation + url} />
       )}
+      {identity.emulated && <aside className="accountBanner">{a.demo}</aside>}
       {modal && <NewPractice close={() => show(false)} />}
     </Context.Provider>
   );
 }
+const action = consumeAction();
+void identity.start(action);
 const store = await LocalSession.open();
 createRoot(document.getElementById('root')!).render(<App store={store} />);

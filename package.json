@@ -17,16 +17,20 @@
     "typecheck": "tsc -p tsconfig.check.json --noEmit",
     "lint": "eslint . --max-warnings 0",
     "test": "vitest run tests/unit",
-    "test:integration": "vitest run tests/integration",
+    "test:integration": "firebase emulators:exec --config infra/firebase.json --only auth,firestore --project demo-qows-test --log-verbosity QUIET \"vitest run tests/integration\"",
     "build": "tsc -b && node scripts/validate.mjs && npm run build -w @qows/web",
     "reference": "tsc -b && node scripts/reference.mjs",
     "dev:local": "tsc -b && npm run dev -w @qows/web",
-    "test:e2e": "npm run build && playwright test --config tests/e2e/playwright.config.ts"
+    "test:e2e": "npm run build && firebase emulators:exec --config infra/firebase.json --only auth,firestore --project demo-qows-test --log-verbosity QUIET \"playwright test --config tests/e2e/playwright.config.ts\"",
+    "test:practice": "npm run build && playwright test --config tests/e2e/playwright.config.ts --grep-invert @accounts",
+    "dev:accounts": "npm run build && firebase emulators:exec --config infra/firebase.json --only auth,firestore --project demo-qows-local \"node apps/server/dist/start.js demo\"",
+    "start": "node --env-file-if-exists=.env apps/server/dist/start.js"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",
     "@types/node": "24.19.5",
     "eslint": "10.17.0",
+    "firebase-tools": "16.0.1",
     "prettier": "3.10.3",
     "typescript": "6.0.3",
     "typescript-eslint": "8.76.0",
