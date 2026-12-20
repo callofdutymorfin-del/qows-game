@@ -1,3 +1,5 @@
+import { ProfileSettings } from './account/forms.js';
+import { identity } from './account/session.js';
 import { useState, useRef, useMemo } from 'react';
 import { ChassisId, MapId, WeaponId, standardWeapons } from '@qows/contracts';
 import { content, initialTerrain } from '@qows/content';
@@ -338,6 +340,7 @@ export function Settings() {
             {t.reset}
           </button>
         </section>
+        <ProfileSettings key={identity.snapshot().generation} />
       </div>
     </main>
   );

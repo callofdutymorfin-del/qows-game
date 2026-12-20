@@ -1,7 +1,12 @@
+import { accountRoutes } from './accounts.js';
+import type { Services } from './firebase.js';
 import Fastify from 'fastify';
 import { content } from '@qows/content';
 import { parseCommand, type MatchState } from '@qows/contracts';
 import { reduceTurn, turnKey } from '@qows/sim';
+
+export { configuration, openFirebase } from './firebase.js';
+export { verifyIdentity } from './accounts.js';
 
 // Pure calculation for a NEW action only. The future transaction must check
 // membership, existing receipts, phase and deadline before calling this.
@@ -12,10 +17,10 @@ export function applyNewCommand(state: MatchState, actorSeat: number, raw: unkno
   return { schemaVersion, commandId, matchId, ...reduceTurn(state, actorSeat, action) };
 }
 
-export function createServer() {
+export function createServer(services?: Services) {
   const app = Fastify({ bodyLimit: 16 * 1024 });
   app.get('/health', async () => ({ ok: true }));
-  // Until durable services are configured, readiness describes just the kernel.
+  accountRoutes(app, services);
   app.get('/ready', async () => ({ kernel: content.ruleset, contentVersion: content.version }));
   return app;
 }

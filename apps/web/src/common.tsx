@@ -19,7 +19,7 @@ export interface UI extends Locale {
   art: VisualAssetProvider;
   packName: string;
   change: (patch: Partial<Preferences>) => void;
-  go: (path: string) => void;
+  go: (path: string, replace?:boolean) => void;
   install: (files: PackFiles | null) => Promise<void>;
   start: (setup: Setup) => void;
   setup: Setup;

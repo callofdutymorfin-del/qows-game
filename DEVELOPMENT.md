@@ -1,8 +1,9 @@
 # QOWS development
 
-**Current checkpoint — Stage 2 passed. Stop here.** Start the next session at
-[Stage 3, account and profile](#next-session--stage-3-account-and-profile).
-Run `npm run dev:local` and open `/practice` for the working local game.
+**Current checkpoint — Stage 3 passed. Stop here.** Resume at
+[Stage 4, online duel](#next-session--stage-4-online-duel).
+Use `npm run dev:accounts` for the local account service and `npm run dev:local`
+for standalone `/practice`. The [service guide](infra/README.md) covers setup.
 
 ## Baseline
 
@@ -16,7 +17,7 @@ Read all 19 chapters of the root specification before implementation. Use
 
 1. **Content and kernel (passed)** — Strict npm workspaces, validate all tables and spawns, build a deterministic fixture, pass every Chapter 7 row and replay the return shot across serialization.
 2. **Playable practice (passed)** — Play both shots through responsive controls with a reload between turns. Compare settled state. Include local saves, bot response, feedback and original Canvas 2D art behind the Rule 6 provider.
-3. **Account and profile** — Test sign-up, verification, persistence choices, recovery, settings and isolation of two accounts against isolated Auth and Firestore emulators.
+3. **Account and profile (passed)** — Test sign-up, verification, persistence choices, recovery, settings and isolation of two accounts against isolated Auth and Firestore emulators.
 4. **Online duel** — Finish a duel with two clients, lose an acknowledgement and restart the worker. Verify one mutation and settlement with durable deadlines.
 5. **Full combat** — Exercise all weapons and abilities, fields, advanced rules, bots, tutorials and four-seat formats through eliminations and ties.
 6. **Production readiness** — Repeat acceptance on a clean build. Verify replay, history, accessibility, performance, balance, rules, indexes and recovery. Document remaining external setup.
@@ -189,23 +190,142 @@ deployment or reward testing has been performed.
 | Distribution | `apps/web/public/THIRD_PARTY.txt`, `apps/web/public/assets/packs/README.md` |
 | Verification | `tests/unit/{graphics,practice}.test.ts`, `tests/e2e/{README.md,playwright.config.ts,practice.spec.ts,graphics.spec.ts}` |
 
-## Next session — Stage 3 account and profile
+## Stage 3 checkpoint
 
-**First unmet gate.** Two isolated accounts must never see one another's
-private profile, and reload must honor the chosen sign-in persistence policy.
-Start at Chapters 13, 15 and 18. Keep local practice usable without signing in.
+The initial clean checkout at `d1bdad7` predated both completed stages.
+Fetched `origin/main` and created `codex/qows-stage-3` from merge `9fef811`.
+Inspected the tree, previous handoff and Sections 02, 13, 15 and 18 of
+`2-Prompt-Codex.txt`. All 115 baseline unit tests passed before edits.
+The simulation, content, practice save version, graphics implementation,
+reference values and earlier test cases are unchanged.
 
-1. Configure an isolated demo Firebase project under `infra` with Auth and
-   Firestore emulators, environment templates, restrictive client rules, indexes
-   and test fixtures. Fail closed before connecting if test hosts or project
-   IDs could reach production. Document provider setup separately.
-2. Add the modular browser SDK in `apps/web`, server-only Admin verification in
-   `apps/server`, and versioned private profile contracts. Implement idempotent
-   bootstrap and authenticated profile reads, allowed updates and deletion.
-3. Build identity restoration and `/auth`, `/verify`, `/reset` plus account
-   settings and sign-out. Preserve authorized internal return paths, session
-   versus trusted-device persistence, and account isolation on identity change.
-4. Exercise registration, verification, generic recovery, expired links,
-   persistence across refresh, duplicate bootstrap, disabled accounts, slow
-   responses during user switching and deletion recovery. Rerun the Stage 1
-   and 2 suites. Record exact results and stop at the Stage 3 checkpoint.
+### How to resume locally
+
+- Install Node 24, npm 11, Java 25 and Chromium. Run `npm ci`, then
+  `npm run dev:accounts` and open `http://127.0.0.1:5173/`. This starts
+  Fastify, the built client and Auth and Firestore on `demo-qows-local`.
+  It runs until Ctrl+C. Test credentials and action links are local.
+- Use `npm run dev:local` for standalone Vite and open `/practice`. Boot
+  offers retry and local practice when the account service is absent.
+  Neither mode needs a Gemini key. The two dev commands share port 5173.
+- `npm start` serves the compiled app with real provider configuration.
+  See [infra/README.md](infra/README.md) and [.env.example](.env.example).
+  Keep production credentials and all real project variables out of tests.
+
+### Implementation
+
+| Area | Files and behavior |
+| --- | --- |
+| Contracts | `packages/contracts/src/{account,index}.ts` defines schema 1, NFC names of 3–18 graphemes, an allowlist for patches, private responses and reservations. `apps/web/src/practice/session.ts` reuses the same preference schema and defaults. |
+| Identity | `apps/web/src/account/{provider,session,routes}.ts` loads modular Firebase Auth from same-origin runtime configuration. Session persistence is the default. Explicit trust selects local persistence. Blocked storage discloses a volatile session. The provider owns tokens. Profile writes serialize and coalesce. A generation change cancels requests, clears drafts and drops stale responses. |
+| UI | `apps/web/src/account/{forms,screens}.tsx`, `labels.ts`, `style.css`, `apps/web/src/{main,common,panels}.tsx` and `apps/web/index.html` handle boot, registration, return paths, verification, generic recovery with a 60-second delay, home and account settings in Persian RTL and English LTR. Practice remains separate. |
+| API | `apps/server/src/{index,start,firebase,accounts,profiles}.ts` serves the client shell and JSON API. Admin verifies tokens including revocation and disabled users. Repeated bootstrap keeps existing state. Only the authenticated UID selects records. Transactions reconcile the reservation and active match pointer. |
+| Operations | `infra/{firebase.json,firestore.rules,firestore.indexes.json,README.md}`, `.env.example`, workspace manifests, lockfile, `README.md` and `apps/web/public/THIRD_PARTY.txt`. Rules deny all direct client access. Production requires a separate HTTPS origin, project, public web key and server ADC. |
+| Evidence | `tests/unit/account.test.ts`, `tests/integration/accounts.test.ts` and `tests/e2e/{accounts.spec.ts,playwright.config.ts,README.md}`. Fixture accounts, reservations and action codes are created in the disposable test project. |
+
+Settings reauthenticates before accepting a confirmed deletion. The API checks
+a five-minute window. A durable job locks the account until removal completes.
+A startup and one-minute sweep retries provider failures. A one-hour
+UID-digest marker prevents a late bootstrap from recreating the profile.
+Configure Firestore TTL for this marker. Stage 3 creates no online results
+or aggregate history. Local practice and graphics packs survive sign-out
+and deletion. See the service guide for retention and rollback.
+
+### Stage 3 verification
+
+Cleaned TypeScript outputs with `node_modules/.bin/tsc -b --clean`. Used
+Node 24.22.3, npm 11.19.1, Chromium 156.0.8078.79 on Linux, Firebase CLI
+16.0.1, Firestore emulator 1.23.0 and Temurin 25.0.5.1. Tests use
+`demo-qows-test` with exact loopback endpoints. Run the suites sequentially.
+
+| Command | Observed result |
+| --- | --- |
+| `npm ci` | 882 packages installed from the lockfile. npm reported transitive deprecations and unapproved postinstall scripts for Firebase util and protobufjs. No additional approvals needed for the checks. |
+| `npm run typecheck` | Strict check passed across workspaces and tests. |
+| `npm run lint` | Passed with zero warnings. |
+| `npm run test` | 120 passed in eight files, including all 115 earlier unit tests. |
+| `npm run test:integration` | 10 passed in two files, including the three earlier integration checks, real emulator authentication, direct rules denials, concurrent bootstrap, disabled accounts, stale membership and interrupted deletion. |
+| `npm run reference` | All seven shot rows and the reloaded return state matched the reference. |
+| `npm run build` | TypeScript, content validation for 8 chassis, 48 weapons, 8 families and 6 maps, worker and Vite client passed. |
+| `npm run test:e2e` | 22 Chromium tests passed against the compiled app, Fastify and both emulators. |
+| `npm run test:practice` | All 12 original practice and graphics cases passed against Vite without account services. These are also included in the 22 above. |
+| `npm run dev:local` | Started standalone Vite, confirmed HTTP 200 on `/practice` and stopped the server. |
+| `npm start` without configuration | Correctly refused to start before initializing Admin. Production startup with credentials remains external. |
+| `npm run dev:accounts` | Started the isolated local stack, registered through the browser and opened home. Checked both languages and zero horizontal overflow at 320 pixels on settings, reset, home and practice. Unknown API routes returned JSON. Stopped the stack. |
+
+Browser coverage includes both persistence policies after reload and in a new
+tab, trusted cross-tab sign-out, no storage, two isolated contexts, delayed
+PATCH during account switching, lost bootstrap acknowledgement, repeated
+401s, password mismatch, verification and a retained room invitation,
+generic reset for known and unknown addresses, spent and invalid codes,
+reauthentication and deletion. The test run also replayed Core right at
+39°/82 into (1015,353) on tick 124 and Core left at 39°/79 into (184,355)
+on tick 118. The local Trident test retained two rounds after one shot
+and a reload. Online receipt recovery remains a Stage 4 gate.
+
+**Issues resolved and external checks.** Cloud policy denied the Firebase
+CLI download host with HTTP 403. Used the matching official Google Cloud CLI
+component from `dl.google.com`, verified its published SHA-256 checksum and
+selected a manifest-only launcher with `FIRESTORE_EMULATOR_BINARY_PATH`.
+The supplied Java 21 could not load that component. A checksum-verified
+user-local Java 25 runtime worked. See the [launcher instructions](infra/README.md).
+The npm cache, Java and emulator stayed outside the Git tree. On this Cloud
+computer only, the verified shell settings were
+
+```sh
+export PATH="/workspace/scratch/java25/bin:$PATH"
+export FIRESTORE_EMULATOR_BINARY_PATH=/workspace/scratch/platform/cloud-firestore-emulator/launcher.jar
+export XDG_CONFIG_HOME=/workspace/scratch/config
+export npm_config_cache=/workspace/scratch/npm-cache
+export CI=true
+```
+
+Omit these overrides on a normally provisioned machine. The first
+browser server probe requested the app shell without an HTML Accept header. It now
+uses `/health`. The emulator confirms the address on successful password
+reset, so the test checks the restored home profile. A settings locator now
+uses the accessible combobox role. A leftover manual emulator occupied the
+test ports during one attempt. Stopped it before the automated runs.
+
+The standalone run caught a two-line account status banner pushing the
+last practice control to 638.375 pixels on a 320×620 viewport. Shortened
+the banner and reduced its padding on narrow screens. Both languages then
+measured 612.625 pixels with zero horizontal overflow. Kept the original
+practice test and layout assertions unchanged.
+
+No live Firebase project, real email delivery, production password policy,
+deployed rules/indexes/TTL, public hosting, real-device tests or load tests
+were exercised. Follow the staging steps in `infra/README.md` for those
+provider checks. Online actions currently explain their availability and
+consume no seat. No online queue, match worker, rewards or replay shipped here.
+
+## Next session — Stage 4 online duel
+
+**First unmet gate.** Two independent verified players must complete one
+durable online duel despite a lost acknowledgement and a worker restart.
+Start from the merged Stage 3 tree. Inspect Git status and this checkpoint,
+then read Sections 14–16 and 18. Preserve the earlier suites.
+
+1. Run `npm ci`, `npm run test:integration` and `npm run test:e2e` separately.
+   Start with a failing emulator test for two verified users racing for the
+   last room seat. Require `verifyIdentity` in its default online mode. Check
+   the deletion barrier, reservation, participant role and phase inside each
+   transaction. Never accept a URL, invitation or client UID as membership.
+2. Implement queue, room and match contracts. Atomically claim and release
+   `reservations/{uid}`, update `profiles/{uid}.activeMatchId`, and write
+   `participants` with the target. Integrate `releaseSeat` deletion jobs with
+   legal surrender and anonymization. Replace the online destination notices
+   with queue, lobby, invitation confirmation, battle and result views.
+3. Reuse `applyNewCommand` only after actor-scoped receipt lookup, revision,
+   deadline and legality checks. Commit the new snapshot, ordered event,
+   immutable receipt, next job and unique terminal settlement together.
+   Implement a restartable worker with deadline generations and overdue scans.
+4. Add authenticated event delivery and a separate IndexedDB outbox and aim
+   draft scoped to UID, match and turn. Restore from the authorized snapshot,
+   reconcile the pending ID and resync revision gaps before enabling controls.
+   Extend sign-out cleanup to those stores and subscriptions. Leave
+   `qows-local/practice` and the deterministic kernel intact.
+5. Exercise the Section 18 seed-4717 private duel with a dropped success
+   response, reload in flight, competing tabs, a lost limited-ammo ACK,
+   a restarted timer worker and repeated result reads. Assert one mutation,
+   one ammo debit and one settlement. Record evidence and stop at Stage 4.

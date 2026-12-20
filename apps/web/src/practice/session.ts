@@ -1,6 +1,8 @@
 import { z } from 'zod';
 import {
   Fire,
+  Preferences as preferences,
+  defaultSettings,
   MatchSnapshot,
   standardWeapons,
   type Action,
@@ -17,27 +19,9 @@ import {
 } from '@qows/sim';
 import type { Difficulty, Plan } from './bot.js';
 
-export const preferences = z.strictObject({
-  locale: z.enum(['fa', 'en']),
-  numerals: z.enum(['auto', 'latin']),
-  mute: z.boolean(),
-  volume: z.number().min(0).max(1),
-  effects: z.number().min(0).max(1),
-  reduced: z.boolean(),
-  economy: z.boolean(),
-  contrast: z.boolean(),
-});
+export { preferences };
 export type Preferences = z.infer<typeof preferences>;
-export const defaults: Preferences = {
-  locale: 'fa',
-  numerals: 'auto',
-  mute: false,
-  volume: 0.55,
-  effects: 0.8,
-  reduced: false,
-  economy: false,
-  contrast: false,
-};
+export const defaults: Preferences = { locale: 'fa', ...defaultSettings };
 const report = z.strictObject({
   shooter: z.number(),
   weaponId: Fire.shape.weaponId,

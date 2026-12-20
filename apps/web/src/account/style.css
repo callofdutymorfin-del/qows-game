@@ -1,0 +1,91 @@
+.accountPage {
+  max-width: 470px;
+  margin-block: clamp(14px, 5vh, 60px);
+}
+.accountPage .panel {
+  padding: 0;
+  overflow: hidden;
+  box-shadow: 0 24px 70px #0004;
+}
+.accountPage .panel > .form {
+  padding: clamp(16px, 4vw, 28px);
+}
+.accountScene {
+  display: grid;
+  background: #0b172a;
+}
+.account h1 {
+  font-size: 26px;
+  margin: 0;
+}
+.account :is(bdi, p) {
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+.account .pilot,
+.pilot span {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  justify-content: space-between;
+}
+.pilot span {
+  color: var(--gold);
+  white-space: nowrap;
+}
+.account input:not([type='checkbox']) {
+  border-radius: 10px;
+  background: #0a1627;
+  border: 1px solid #415573;
+  min-height: 46px;
+  padding: 8px 12px;
+}
+.account .success {
+  color: var(--mint);
+}
+.account .error,
+.account .danger p,
+.dangerButton {
+  color: var(--red);
+}
+.dangerButton {
+  border-color: #853f42;
+  background: #381e29;
+}
+.service {
+  text-align: center;
+  padding: 4px 8px;
+  color: var(--gold);
+  background: #272431;
+  font-size: 14px;
+}
+.accountBanner {
+  font-size: 13px;
+  padding: 4px;
+  background: #13293a;
+  text-align: center;
+  color: var(--mint);
+}
+@media (max-width: 400px) {
+  .service {
+    font-size: 13px;
+    padding-block: 2px;
+  }
+  .account .seg button {
+    padding-inline: 5px;
+  }
+  .account h1 {
+    font-size: 22px;
+  }
+}
+/* Reserve the offline strip without covering the controls on short screens. */
+@media (min-width: 630px) {
+  .service ~ .practice {
+    --head: 99px;
+  }
+}
+@media (min-width: 630px) and (max-height: 520px) {
+  .service ~ .practice .field {
+    width: min(100%, calc((100dvh - 168px) * 2));
+  }
+}
