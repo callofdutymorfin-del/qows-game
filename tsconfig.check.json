@@ -1,0 +1,16 @@
+{
+  "extends": "./tsconfig.base.json",
+  "compilerOptions": {
+    "paths": {
+      "@qows/contracts": ["./packages/contracts/src/index.ts"],
+      "@qows/content": ["./packages/content/src/index.ts"],
+      "@qows/sim": ["./packages/sim/src/index.ts"],
+      "@qows/server": ["./apps/server/src/index.ts"],
+      "@qows/web": ["./apps/web/src/index.ts"]
+    },
+    "types": ["node"],
+    "lib": ["ES2023", "DOM", "DOM.Iterable"],
+    "jsx": "react-jsx"
+  },
+  "include": ["apps/*/src", "packages/*/src", "tests", "vitest.config.ts"]
+}
