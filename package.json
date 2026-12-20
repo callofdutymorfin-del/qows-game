@@ -18,8 +18,10 @@
     "lint": "eslint . --max-warnings 0",
     "test": "vitest run tests/unit",
     "test:integration": "vitest run tests/integration",
-    "build": "tsc -b && node scripts/validate.mjs",
-    "reference": "tsc -b && node scripts/reference.mjs"
+    "build": "tsc -b && node scripts/validate.mjs && npm run build -w @qows/web",
+    "reference": "tsc -b && node scripts/reference.mjs",
+    "dev:local": "tsc -b && npm run dev -w @qows/web",
+    "test:e2e": "npm run build && playwright test --config tests/e2e/playwright.config.ts"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",
