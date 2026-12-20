@@ -1,0 +1,9 @@
+{
+  "name": "@qows/e2e",
+  "version": "2.0.0",
+  "private": true,
+  "type": "module",
+  "devDependencies": {
+    "@playwright/test": "1.66.1"
+  }
+}
